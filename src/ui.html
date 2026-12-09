@@ -77,7 +77,7 @@
 #bw-dc .dc-slh .dc-lbl{margin:0}
 #bw-dc .dc-val{font-family:Ppformula,Manrope,sans-serif;font-size:18px;font-weight:700;color:var(--v);white-space:nowrap}
 #bw-dc .dc-stp{display:flex;align-items:center;gap:8px}
-#bw-dc .dc-num{font-family:Ppformula,Manrope,sans-serif;width:150px;height:38px;border:1px solid var(--bd);border-radius:10px;padding:4px 10px;font-size:17px;font-weight:700;color:var(--v);text-align:right;background:#fff}
+#bw-dc .dc-num{-webkit-appearance:none;appearance:none;box-sizing:border-box;display:block;margin:0;font-family:Manrope,sans-serif;font-variant-numeric:tabular-nums lining-nums;font-feature-settings:"tnum" 1,"lnum" 1;width:150px;height:40px;min-height:0;line-height:38px;border:1px solid var(--bd);border-radius:10px;padding:0 12px;font-size:17px;font-weight:700;letter-spacing:0;color:var(--v);text-align:right;background:#fff;box-shadow:none}
 #bw-dc .dc-num:focus{outline:none;border-color:var(--sel);box-shadow:0 0 0 3px rgba(255,123,85,.2)}
 #bw-dc .dc-num.bad{border-color:var(--da);color:var(--da)}
 #bw-dc .dc-stp button{width:34px;height:34px;border-radius:10px;border:1px solid var(--bd);background:#fff;color:var(--v);font-size:18px;line-height:1;cursor:pointer;padding:0}
@@ -94,6 +94,9 @@
 #bw-dc .dc-nav{display:flex;justify-content:space-between;gap:10px;margin-top:8px}
 #bw-dc .dc-btn{font-family:Manrope,sans-serif;font-size:16px;font-weight:700;border-radius:12px;padding:14px 28px;cursor:pointer;border:0;background:var(--gr);color:#fff;min-height:52px;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;text-align:center}
 #bw-dc .dc-btn:disabled{opacity:.6;cursor:wait}
+#bw-dc .dc-btn.dc-off,#bw-dc .dc-btn.dc-off:disabled{background:#d0d5dd;color:#fff;opacity:1;cursor:not-allowed}
+#bw-dc .dc-hintline{min-height:1.5em}
+#bw-dc .dc-lim{color:var(--da);font-weight:600}
 #bw-dc .dc-btn.dc-line{background:#fff;color:var(--or);border:1px solid var(--or)}
 #bw-dc .dc-btn.ghost{background:transparent;color:var(--v);border:1px solid var(--bd);font-weight:600}
 #bw-dc .dc-btn.full{width:100%}
@@ -143,6 +146,7 @@
 #bw-dc .dc-case{grid-template-columns:1fr 1fr}
 #bw-dc .dc-case>div:first-child{grid-column:1/-1}
 #bw-dc .dc-f2{grid-template-columns:1fr}
+#bw-dc .dc-hintline{min-height:3em}
 #bw-dc .dc-nav .back span{display:none}
 #bw-dc .dc-nav .dc-btn:not(.back){flex:1}
 #bw-dc .dc-btn{padding:14px 18px}
@@ -200,8 +204,7 @@
 <div class="dc-sl"><div class="dc-slh"><span class="dc-lbl">Gewenst leenbedrag</span><div class="dc-stp"><button type="button" data-s="bedrag" data-d="-1" aria-label="Lager">&minus;</button><input class="dc-num" data-dc="bIn" type="text" inputmode="numeric" autocomplete="off" aria-label="Gewenst leenbedrag in euro"><button type="button" data-s="bedrag" data-d="1" aria-label="Hoger">+</button></div></div>
 <input type="range" data-dc="bedrag" min="100000" max="5000000" step="25000" value="850000" aria-label="Gewenst leenbedrag">
 <div class="dc-scale"><span data-dc="minL">&euro; 100.000</span><span data-dc="maxL">max. &euro; 5.000.000</span></div>
-<p class="dc-hint" data-dc="bHint"></p></div>
-<p class="dc-ko" data-dc="limitErr" hidden></p>
+<p class="dc-hint dc-hintline" aria-live="polite"><span data-dc="bHint"></span><span class="dc-lim" data-dc="limitErr" hidden></span></p></div>
 <div class="dc-nav" style="justify-content:flex-end"><button type="button" class="dc-btn" data-dc="toStep2">Volgende &rarr;</button></div>
 </section>
 

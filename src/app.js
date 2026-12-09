@@ -244,23 +244,26 @@
   function limitMsg(r) {
     if (!VAL.waarde) return 'Vul de waarde van je pand in.';
     if (!VAL.bedrag) return 'Vul het bedrag in dat je wilt lenen.';
-    if (r.b < R.min) return 'We financieren vanaf ' + eur(R.min) + '. Een lager bedrag kunnen we niet financieren.';
-    if (r.b > R.max) return 'We financieren tot maximaal ' + eur(R.max) + '. Een hoger bedrag kunnen we niet financieren.';
-    if (r.l > R.ltvMax) return 'Je wilt meer lenen dan ' + pctL(R.ltvMax) + ' van de waarde van je pand. Dat financieren we niet. Bij deze waarde kun je maximaal ' + eur(r.maxF) + ' lenen.';
+    if (r.b < R.min) return 'We financieren vanaf ' + eur(R.min) + '.';
+    if (r.b > R.max) return 'We financieren tot maximaal ' + eur(R.max) + '.';
+    if (r.l > R.ltvMax) return 'Boven ' + pctL(R.ltvMax) + ' LTV financieren we niet. Bij deze waarde leen je maximaal ' + eur(r.maxF) + '.';
     return '';
   }
   function upd() {
     $$('input[type=range]').forEach(fill);
     var r = calc();
     $('bHint').textContent = r.b <= R.sweet ? 'Sweetspot: hier kunnen we het snelst schakelen.' : r.b <= R.good ? 'Goed mogelijk.' : 'Mogelijk, maar dan moet alles kloppen.';
-    var lm = limitMsg(r), le = $('limitErr'); le.hidden = !lm; le.textContent = lm;
+    /* the limit message replaces the hint on the same line and the button greys out, so nothing shifts */
+    var lm = limitMsg(r), le = $('limitErr'); le.hidden = !lm; le.textContent = lm; $('bHint').hidden = !!lm;
+    var nb = $('toStep2'); nb.disabled = !!lm; nb.classList.toggle('dc-off', !!lm);
     $('bIn').classList.toggle('bad', !!lm && !!VAL.bedrag && (r.b < R.min || r.b > R.max || r.l > R.ltvMax));
     var bar = $('ltvBar'); bar.style.width = Math.min(r.l * 100, 100) + '%';
     bar.style.background = r.l <= R.ltvRateUp ? '#067647' : r.l <= R.ltvMax ? '#f79009' : '#c01048';
     $('ltvTxt').textContent = VAL.waarde ? (r.l * 100).toFixed(1).replace('.', ',') + '%' : '';
     $('ring').setAttribute('stroke-dashoffset', (113.1 * (1 - r.pct / 100)).toFixed(1));
     $('docPct').textContent = r.pct + '%';
-    var st = ST[r.o], c = COL[st[0]], p = $('stat'); p.textContent = st[1]; p.style.color = c[0];
+    var st = !r.ko && lm && VAL.waarde && VAL.bedrag ? ['da', r.l > R.ltvMax && r.b >= R.min && r.b <= R.max ? 'LTV te hoog' : 'Buiten de grenzen'] : ST[r.o];
+    var c = COL[st[0]], p = $('stat'); p.textContent = st[1]; p.style.color = c[0];
     $('statWhy').textContent = r.ko ? KO_SHORT[r.ko] : '';
     $('meter').classList.toggle('ko', !!r.ko);
     [['branche', 'koBranche'], ['opstal', 'koOpstal'], ['consument', 'koConsument']].forEach(function (k) {
