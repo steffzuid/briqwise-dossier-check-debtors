@@ -96,6 +96,7 @@
 #bw-dc .dc-btn:disabled{opacity:.6;cursor:wait}
 #bw-dc .dc-btn.dc-off,#bw-dc .dc-btn.dc-off:disabled{background:#d0d5dd;color:#fff;opacity:1;cursor:not-allowed}
 #bw-dc .dc-hintline{min-height:1.5em}
+#bw-dc .dc-navmsg{flex:1;align-self:center;margin:0;padding:0 12px;font-size:13px;line-height:1.4;font-weight:600;color:var(--da);text-align:center}
 #bw-dc .dc-lim{color:var(--da);font-weight:600}
 #bw-dc .dc-btn.dc-line{background:#fff;color:var(--or);border:1px solid var(--or)}
 #bw-dc .dc-btn.ghost{background:transparent;color:var(--v);border:1px solid var(--bd);font-weight:600}
@@ -147,6 +148,8 @@
 #bw-dc .dc-case>div:first-child{grid-column:1/-1}
 #bw-dc .dc-f2{grid-template-columns:1fr}
 #bw-dc .dc-hintline{min-height:3em}
+#bw-dc .dc-nav{flex-wrap:wrap}
+#bw-dc .dc-navmsg{order:3;flex-basis:100%;padding:0;text-align:left}
 #bw-dc .dc-nav .back span{display:none}
 #bw-dc .dc-nav .dc-btn:not(.back){flex:1}
 #bw-dc .dc-btn{padding:14px 18px}
@@ -176,7 +179,7 @@
 <svg width="42" height="42" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="18" fill="none" stroke="#fff" stroke-width="5"/><circle data-dc="ring" cx="22" cy="22" r="18" fill="none" stroke="#067647" stroke-width="5" stroke-linecap="round" stroke-dasharray="113.1" stroke-dashoffset="113.1" transform="rotate(-90 22 22)" style="transition:stroke-dashoffset .3s"/></svg>
 <div><span class="dc-hint" style="margin:0">Stukken</span><div class="dc-val" style="font-size:16px" data-dc="docPct">0%</div></div>
 </div>
-<div><span class="dc-hint" style="margin:0 0 2px;display:block">Status</span><span class="dc-stat" data-dc="stat"></span><span class="dc-hint" style="margin:2px 0 0;display:block" data-dc="statWhy"></span></div>
+<div><span class="dc-hint" style="margin:0 0 2px;display:block">Status</span><span class="dc-stat" data-dc="stat"></span><span class="dc-hint" style="margin:2px 0 0;display:block;min-height:1.5em" data-dc="statWhy"></span></div>
 </div>
 
 <!-- STEP 1 -->
@@ -229,7 +232,6 @@
 <button type="button" class="dc-opt col" data-v="onderneming" data-i="building">Onderneming</button>
 <button type="button" class="dc-opt col" data-v="prive" data-i="user">Priv&eacute; (box 3)</button>
 </div>
-<p class="dc-ko" data-dc="koConsument" hidden></p>
 <div data-dc="box3w" hidden>
 <span class="dc-lbl">Minimaal drie verhuurde panden en drie huurcontracten, en huur minimaal 25% van het totale inkomen?</span>
 <div class="dc-grid sm" data-g="box3"><button type="button" class="dc-opt" data-v="ja" style="justify-content:center">Ja</button><button type="button" class="dc-opt" data-v="nee" style="justify-content:center">Nee</button></div>
@@ -237,7 +239,7 @@
 <span class="dc-lbl" style="margin-bottom:2px">Welke stukken heb je al? Tik aan.</span>
 <p class="dc-hint" style="margin:0 0 10px">Je uploadt hier niets. Na het indienen van je aanvraag stuur je ze naar <span data-dc="cName1">Rients</span>.</p>
 <div class="dc-chips" data-dc="docs"></div>
-<div class="dc-nav"><button type="button" class="dc-btn ghost back" data-go="1" aria-label="Terug">&larr;<span> Terug</span></button><button type="button" class="dc-btn" data-go="3">Volgende &rarr;</button></div>
+<div class="dc-nav"><button type="button" class="dc-btn ghost back" data-go="1" aria-label="Terug">&larr;<span> Terug</span></button><p class="dc-navmsg" data-dc="koMsg2" aria-live="polite" hidden></p><button type="button" class="dc-btn" data-go="3" data-dc="toStep3">Volgende &rarr;</button></div>
 </section>
 
 <!-- STEP 3 -->
@@ -247,14 +249,12 @@
 <button type="button" class="dc-opt" data-v="nee" data-i="check">Nee</button>
 <button type="button" class="dc-opt da" data-v="ja" data-i="ban">Ja</button>
 </div>
-<p class="dc-ko" data-dc="koBranche" hidden></p>
 <span class="dc-lbl">Eigendomssituatie</span>
 <div class="dc-grid sm three" data-g="eig">
 <button type="button" class="dc-opt col" data-v="vol" data-i="home">Volle eigendom</button>
 <button type="button" class="dc-opt col" data-v="erfpacht" data-i="cal">Erfpacht</button>
 <button type="button" class="dc-opt col da" data-v="opstal" data-i="ban">Recht van opstal</button>
 </div>
-<p class="dc-ko" data-dc="koOpstal" hidden></p>
 <label class="dc-lbl" for="dc-bz">Bijzonderheden (optioneel)</label>
 <textarea class="dc-in" id="dc-bz" data-dc="bijzTxt" placeholder="Bijvoorbeeld: &quot;Ik ben eerder failliet gegaan&quot; of &quot;Ik ben een starter&quot;" style="margin-bottom:20px"></textarea>
 <span class="dc-lbl">Wanneer moet het rond zijn?<span class="dc-req" aria-hidden="true">*</span></span>
@@ -265,7 +265,7 @@
 <button type="button" class="dc-opt" data-v="orienterend" style="justify-content:center;text-align:center">Ori&euml;nterend</button>
 </div>
 <p class="dc-err" data-dc="urgErr" style="margin:-12px 0 16px"></p>
-<div class="dc-nav"><button type="button" class="dc-btn ghost back" data-go="2" aria-label="Terug">&larr;<span> Terug</span></button><button type="button" class="dc-btn" data-dc="toResult">Bekijk uitkomst &rarr;</button></div>
+<div class="dc-nav"><button type="button" class="dc-btn ghost back" data-go="2" aria-label="Terug">&larr;<span> Terug</span></button><p class="dc-navmsg" data-dc="koMsg3" aria-live="polite" hidden></p><button type="button" class="dc-btn" data-dc="toResult">Bekijk uitkomst &rarr;</button></div>
 </section>
 
 <!-- STEP 4: outcome + gate + report -->

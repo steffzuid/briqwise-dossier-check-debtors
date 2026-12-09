@@ -266,9 +266,9 @@
     var c = COL[st[0]], p = $('stat'); p.textContent = st[1]; p.style.color = c[0];
     $('statWhy').textContent = r.ko ? KO_SHORT[r.ko] : '';
     $('meter').classList.toggle('ko', !!r.ko);
-    [['branche', 'koBranche'], ['opstal', 'koOpstal'], ['consument', 'koConsument']].forEach(function (k) {
-      var el = $(k[1]), on = KO_ON[k[0]](); el.hidden = !on; if (on) el.textContent = KO[k[0]];
-    });
+    /* knock-outs: short reason next to the button, which greys out; nothing above it moves */
+    var k2 = KO_ON.consument() ? 'consument' : '', k3 = KO_ON.branche() ? 'branche' : KO_ON.opstal() ? 'opstal' : k2;
+    koBlock('koMsg2', 'toStep3', k2); koBlock('koMsg3', 'toResult', k3);
     $('lOut').textContent = lt(r.m);
     var lh = $('lHint');
     if (r.ops) { lh.className = 'dc-note wa'; lh.innerHTML = svg('alert') + '<span><b>Renteopslag van +' + pc(r.ops) + '</b> bij deze looptijd. Investeerders hebben een voorkeur voor 60 maanden.</span>'; }
@@ -329,6 +329,15 @@
   $$('[data-go]').forEach(function (b) { b.addEventListener('click', function () { go(+b.getAttribute('data-go')); }); });
 
   var KO_ON = { branche: function () { return S.excl === 'ja'; }, opstal: function () { return S.eig === 'opstal'; }, consument: function () { return S.aanvrager === 'prive' && S.gebruik === 'eigen'; } };
+  var KO_NAV = {
+    branche: 'Seks, wapens, drugs of een casino in eigen beheer financieren we niet. Is alleen je huurder een casino? Kies Nee en vermeld het bij bijzonderheden.',
+    opstal: 'Recht van opstal accepteren we niet als onderpand. Erfpacht kan wel.',
+    consument: 'Privé lenen voor een pand dat je zelf gebruikt bieden we niet aan (Wft). Lenen voor verhuur vanuit box 3 kan wel.'
+  };
+  function koBlock(msgK, btnK, k) {
+    var m = $(msgK), b = $(btnK); m.hidden = !k; m.textContent = k ? KO_NAV[k] : '';
+    b.disabled = !!k; b.classList.toggle('dc-off', !!k);
+  }
   var KO_SHORT = { branche: 'Uitgesloten sector', opstal: 'Recht van opstal', consument: 'Consumentenfinanciering' };
   var KO = {
     branche: 'Briqwise financiert geen ondernemers of huurders die actief zijn in seks, wapens of drugs, en geen casino in eigen beheer. Ook niet als maatwerk. Is alleen je huurder een casino? Kies dan Nee en vermeld het bij bijzonderheden.',

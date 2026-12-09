@@ -43,7 +43,7 @@ Embed element where the tool should appear:
 Page settings → Custom code → Before `</body>`:
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/steffzuid/briqwise-dossier-check-debtors@1.1.1/dist/financieringscheck.min.js"
+<script src="https://cdn.jsdelivr.net/gh/steffzuid/briqwise-dossier-check-debtors@1.1.2/dist/financieringscheck.min.js"
         data-rules="https://cdn.jsdelivr.net/gh/steffzuid/briqwise-dossier-check-debtors@main/rules.json"
         data-cookieconsent="ignore" defer></script>
 ```

@@ -167,13 +167,24 @@ with sync_playwright() as p:
         # knockout path
         page.goto(url); page.wait_for_timeout(200)
         page.click('[data-dc="toStep2"]'); page.click('section[data-step="2"] [data-go="3"]')
+        top = lambda: page.eval_on_selector('[data-g="urg"]', "e=>e.getBoundingClientRect().top")
+        page.wait_for_timeout(400)  # let the step animation finish
+        y0 = top()
         page.click('[data-g="eig"] [data-v="opstal"]')
-        check(page.is_visible('[data-dc="koOpstal"]') and txt(page, "statWhy") == "Recht van opstal", f"{name}: opstal explainer + status")
+        check(page.is_visible('[data-dc="koMsg3"]') and "Erfpacht kan wel" in txt(page, "koMsg3") and txt(page, "statWhy") == "Recht van opstal", f"{name}: opstal reason next to the button + status")
+        check(page.is_disabled('[data-dc="toResult"]') and "dc-off" in page.get_attribute('[data-dc="toResult"]', "class"), f"{name}: 'Bekijk uitkomst' greyed out on opstal")
         page.click('[data-g="excl"] [data-v="ja"]')
-        check("bijzonderheden" in txt(page, "koBranche"), f"{name}: casino tenant hint refers to bijzonderheden")
-        page.click('[data-g="excl"] [data-v="nee"]'); page.click('[data-g="urg"] [data-v="orienterend"]')
-        page.click('[data-dc="toResult"]')
-        check(page.is_hidden('[data-dc="detail"]') and "opstal" in txt(page, "oText"), f"{name}: opstal knockout, no form")
+        check("bijzonderheden" in txt(page, "koMsg3"), f"{name}: casino tenant hint refers to bijzonderheden")
+        check(abs(top() - y0) < 1, f"{name}: no layout shift above the buttons on a knock-out")
+        page.screenshot(path=str(shots / f"{name}-7-ko.png"), full_page=True)
+        page.click('[data-g="excl"] [data-v="nee"]'); page.click('[data-g="eig"] [data-v="vol"]')
+        check(not page.is_disabled('[data-dc="toResult"]') and page.is_hidden('[data-dc="koMsg3"]'), f"{name}: button active again without knock-out")
+        # privé + eigen gebruik blocks step 2
+        page.click('[data-dc="prevBtn"]')
+        page.click('[data-g="gebruik"] [data-v="eigen"]'); page.click('[data-g="aanvrager"] [data-v="prive"]')
+        check(page.is_disabled('[data-dc="toStep3"]') and "Wft" in txt(page, "koMsg2"), f"{name}: consumer financing blocks step 2")
+        page.click('[data-g="aanvrager"] [data-v="onderneming"]')
+        check(not page.is_disabled('[data-dc="toStep3"]'), f"{name}: step 2 active again")
 
         # maatwerk: privé without the box 3 criteria still gets the application form
         page.goto(url); page.wait_for_timeout(200)
