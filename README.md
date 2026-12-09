@@ -43,7 +43,7 @@ Embed element where the tool should appear:
 Page settings → Custom code → Before `</body>`:
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/steffzuid/briqwise-dossier-check-debtors@1.1.3/dist/financieringscheck.min.js"
+<script src="https://cdn.jsdelivr.net/gh/steffzuid/briqwise-dossier-check-debtors@1.1.4/dist/financieringscheck.min.js"
         data-rules="https://cdn.jsdelivr.net/gh/steffzuid/briqwise-dossier-check-debtors@main/rules.json"
         data-cookieconsent="ignore" defer></script>
 ```
@@ -89,6 +89,7 @@ Every event is pushed as `{ event: 'financieringscheck', dc_action: … }` plus 
 | `form_error` | Validation message in the form | `dc_form`, `dc_error` |
 | `case_submit`, `generate_lead` | Application submitted | `dc_outcome`, `dc_amount`, `dc_prefilled` |
 | `meeting_click` | "Plan een call" | `dc_via` |
+| `docs_mail` | A way to send the documents used on the confirmation screen | `dc_via`: `mailto`, `copy`, `gmail`, `outlook` |
 
 ## Changing rules (no developer needed)
 

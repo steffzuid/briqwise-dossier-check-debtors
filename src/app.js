@@ -79,6 +79,9 @@
   function ss(k, v) { try { if (v === undefined) return sessionStorage.getItem(k); sessionStorage.setItem(k, v); } catch (x) { return null; } }
 
   var ICON = {
+    mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+    copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+    ext: '<path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/>',
     key: '<circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3m-3 3 2 2m-5 1 2 2"/>',
     refresh: '<path d="M20 11a8 8 0 0 0-14.8-4M4 4v4h4M4 13a8 8 0 0 0 14.8 4M20 20v-4h-4"/>',
     hammer: '<path d="m15 12-8.5 8.5a2.1 2.1 0 0 1-3-3L12 9m3 3 2-2m-5-1 5-5 4 4-5 5z"/>',
@@ -585,12 +588,45 @@
       });
       function done_() {
         var where = val(f, 'address') + (val(f, 'plaatsnaam_vastgoed') ? ', ' + val(f, 'plaatsnaam_vastgoed') : '');
-        $('mailDocs').href = 'mailto:' + CONFIG.contactEmail + '?subject=' + encodeURIComponent('Stukken financieringsaanvraag ' + where);
+        setMailLinks('Stukken financieringsaanvraag ' + where);
         $('caseWrap').hidden = true; $('meetLink').hidden = true; $('caseDone').hidden = false;
         $('caseDone').scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
     }, true);
   }
+
+  /* sending the documents: mailto for a mail app, plus fallbacks for people who mail in the browser
+     (copy the address, or open a new message in Gmail or Outlook on the web) */
+  function setMailLinks(subject) {
+    var to = CONFIG.contactEmail, su = encodeURIComponent(subject);
+    $('mailDocs').href = 'mailto:' + to + '?subject=' + su;
+    $('gmailDocs').href = 'https://mail.google.com/mail/?view=cm&fs=1&to=' + encodeURIComponent(to) + '&su=' + su;
+    $('outlookDocs').href = 'https://outlook.office.com/mail/deeplink/compose?to=' + encodeURIComponent(to) + '&subject=' + su;
+  }
+  function copyText(t) {
+    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(t);
+    return new Promise(function (ok, no) {
+      var ta = document.createElement('textarea'); ta.value = t; ta.setAttribute('readonly', ''); ta.style.position = 'absolute'; ta.style.left = '-9999px';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy') ? ok() : no(); } catch (e) { no(e); } finally { document.body.removeChild(ta); }
+    });
+  }
+  (function () {
+    var c = $('copyMail'), t = null;
+    function show(icon, text) { c.innerHTML = svg(icon) + '<span>' + text + '</span>'; }
+    c.addEventListener('click', function () {
+      copyText(CONFIG.contactEmail).then(function () {
+        c.classList.add('ok'); show('check', 'Gekopieerd');
+        clearTimeout(t); t = setTimeout(function () { c.classList.remove('ok'); show('copy', 'Kopieer'); }, 2000);
+      }, function () {
+        var rg = document.createRange(); rg.selectNodeContents($('cMail')); var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(rg);
+      });
+      track('docs_mail', { dc_via: 'copy' });
+    });
+    [['mailDocs', 'mailto'], ['gmailDocs', 'gmail'], ['outlookDocs', 'outlook']].forEach(function (x) {
+      $(x[0]).addEventListener('click', function () { track('docs_mail', { dc_via: x[1] }); });
+    });
+  })();
 
   /* "Plan een call" opens the site's own meeting modal when the page has its trigger, else the meeting URL */
   /* "Plan een call": on desktop the tool's own pop-up with the HubSpot meeting page embedded
@@ -635,8 +671,8 @@
     setVal('bedrag', PRE.bedrag || Math.min(R.max, Math.max(R.min, +b.value)));
     if (PRE.looptijd) { var bi = 0; R.terms.forEach(function (t, i) { if (Math.abs(t - PRE.looptijd) < Math.abs(R.terms[bi] - PRE.looptijd)) bi = i; }); lt.value = bi; }
     if (PRE_ON) { var pf = $('prefill'); pf.innerHTML = svg('ok') + '<span>We hebben je gegevens van eerder alvast ingevuld. Klopt het nog? Pas aan wat veranderd is.</span>'; pf.hidden = false; }
-    ['cName1', 'cName2', 'cName3', 'cName4'].forEach(function (k) { if ($(k)) $(k).textContent = firstName(); });
-    $('cMail').textContent = CONFIG.contactEmail; $('mailDocs').href = 'mailto:' + CONFIG.contactEmail;
+    ['cName1', 'cName2', 'cName3', 'cName4', 'cName5'].forEach(function (k) { if ($(k)) $(k).textContent = firstName(); });
+    $('cMail').textContent = CONFIG.contactEmail; setMailLinks('Stukken financieringsaanvraag');
     root.setAttribute('data-dc-rules', remoteRules ? 'remote' : 'built-in');
   })();
 

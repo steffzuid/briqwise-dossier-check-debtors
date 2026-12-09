@@ -156,6 +156,24 @@ with sync_playwright() as p:
         check(page.is_visible('[data-dc="caseDone"]') and page.is_hidden('[data-dc="caseWrap"]'), f"{name}: confirmation shown (Gmail allowed)")
         check("Taxatierapport" in txt(page, "dSend") and "Foto" not in txt(page, "dSend"), f"{name}: list of documents to send")
         check(page.get_attribute('[data-dc="mailDocs"]', "href").startswith("mailto:rients@briqwise.com?subject="), f"{name}: mail button to Rients")
+        check(page.is_visible('[data-dc="cMail"]') and txt(page, "cMail") == "rients@briqwise.com", f"{name}: address visible as text")
+        gm = page.get_attribute('[data-dc="gmailDocs"]', "href"); ol = page.get_attribute('[data-dc="outlookDocs"]', "href")
+        check(gm.startswith("https://mail.google.com/mail/?view=cm&fs=1&to=rients%40briqwise.com&su=Stukken%20financieringsaanvraag%20Oudegracht%2012%2C%20Utrecht"), f"{name}: Gmail link ({gm})")
+        check(ol.startswith("https://outlook.office.com/mail/deeplink/compose?to=rients%40briqwise.com&subject=Stukken%20financieringsaanvraag%20Oudegracht"), f"{name}: Outlook link ({ol})")
+        check(page.get_attribute('[data-dc="gmailDocs"]', "target") == "_blank", f"{name}: webmail opens in new tab")
+        page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+        page.click('[data-dc="copyMail"]'); page.wait_for_timeout(150)
+        check("ok" in page.get_attribute('[data-dc="copyMail"]', "class") and "Gekopieerd" in page.inner_html('[data-dc="copyMail"]'), f"{name}: copy button confirms")
+        ab = page.locator('[data-dc="cMail"]').bounding_box()
+        check(ab["height"] < 30, f"{name}: address on one line ({ab['height']:.0f}px)")
+        page.screenshot(path=str(shots / f"{name}-6-copied.png"), full_page=True)
+        check(page.evaluate("navigator.clipboard.readText()") == "rients@briqwise.com", f"{name}: address on clipboard")
+        dl = page.evaluate("(window.dataLayer||[]).filter(e=>e.dc_action==='docs_mail').map(e=>e.dc_via)")
+        check(dl == ["copy"], f"{name}: docs_mail copy tracked ({dl})")
+        bx = [page.locator(f'[data-dc="{k}"]').bounding_box() for k in ("gmailDocs", "outlookDocs")]
+        vw = page.viewport_size["width"]
+        side = abs(bx[0]["y"] - bx[1]["y"]) < 2
+        check(side if vw > 700 else (bx[1]["y"] > bx[0]["y"] + 20), f"{name}: webmail buttons {'side by side' if vw > 700 else 'stacked'} at {vw}px")
         page.screenshot(path=str(shots / f"{name}-5-done.png"), full_page=True)
         cs = sent.get("caseSubmit", {}); L, K = "2-138893726", "2-139157927"
         check("report" not in sent, f"{name}: no report submission")

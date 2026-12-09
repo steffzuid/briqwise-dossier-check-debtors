@@ -133,6 +133,16 @@
 #bw-dc .dc-list li.y:before{background:currentColor}
 #bw-dc .dc-small{font-size:12px;color:var(--mu);margin:12px 0 0}
 #bw-dc .dc-hp{position:absolute!important;left:-9999px!important;width:1px;height:1px;opacity:0}
+#bw-dc .dc-btn svg,#bw-dc .dc-copy svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#bw-dc .dc-mailalt{margin-top:14px}
+#bw-dc .dc-addr{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#fff;border:1px solid var(--bd);border-radius:10px;padding:6px 6px 6px 14px;font-size:15px;font-weight:600;color:var(--v);min-height:48px}
+#bw-dc .dc-addr>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;user-select:all}
+#bw-dc .dc-copy{font-family:Manrope,sans-serif;font-size:14px;font-weight:600;color:var(--v);background:var(--sf);border:1px solid var(--bd);border-radius:8px;padding:8px 12px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;flex:none}
+#bw-dc .dc-copy svg{width:16px;height:16px}
+#bw-dc .dc-copy.ok{color:var(--ok);border-color:var(--okd);background:var(--okb)}
+#bw-dc .dc-webmail{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+#bw-dc .dc-webmail .dc-btn{background:#fff;font-size:15px;min-height:48px}
+#bw-dc .dc-webmail .dc-btn svg{width:16px;height:16px}
 #bw-dc [hidden]{display:none!important}
 #bw-dc .pac-target-input{width:100%}
 @container (max-width:560px){
@@ -148,6 +158,10 @@
 #bw-dc .dc-case>div:first-child{grid-column:1/-1}
 #bw-dc .dc-f2{grid-template-columns:1fr}
 #bw-dc .dc-hintline{min-height:3em}
+#bw-dc .dc-webmail{grid-template-columns:1fr}
+#bw-dc .dc-copy span{display:none}
+#bw-dc .dc-copy{padding:9px 11px}
+#bw-dc .dc-addr{font-size:15px}
 #bw-dc .dc-nav{flex-wrap:wrap}
 #bw-dc .dc-navmsg{order:3;flex-basis:100%;padding:0;text-align:left}
 #bw-dc .dc-nav .back span{display:none}
@@ -328,7 +342,15 @@
 <p style="margin:0 0 10px;font-size:14px">Stuur nu je stukken naar <b data-dc="cName4">Rients</b>. Dan maakt hij een indicatief voorstel (term sheet) voor je. Je kunt ze ook meesturen als antwoord op de bevestigingsmail.</p>
 <ul class="dc-list" data-dc="dSend"></ul>
 <p class="dc-hint" data-dc="dNote"></p>
-<a class="dc-btn full" data-dc="mailDocs" href="#" style="margin-top:10px"><span>Mail je stukken naar <span data-dc="cMail">rients@briqwise.com</span></span></a>
+<a class="dc-btn full" data-dc="mailDocs" data-i="mail" href="#" style="margin-top:10px"><span>Mail je stukken naar <span data-dc="cName5">Rients</span></span></a>
+<div class="dc-mailalt">
+<p class="dc-hint" style="margin:0 0 6px">Werkt de knop niet? Mail dan zelf naar:</p>
+<div class="dc-addr"><span data-dc="cMail">rients@briqwise.com</span><button type="button" class="dc-copy" data-dc="copyMail" data-i="copy" aria-label="Kopieer e-mailadres" title="Kopieer e-mailadres"><span>Kopieer</span></button></div>
+<div class="dc-webmail">
+<a class="dc-btn ghost" data-dc="gmailDocs" data-i="ext" href="#" target="_blank" rel="noopener"><span>Open in Gmail</span></a>
+<a class="dc-btn ghost" data-dc="outlookDocs" data-i="ext" href="#" target="_blank" rel="noopener"><span>Open in Outlook</span></a>
+</div>
+</div>
 </div>
 <p class="dc-small">Indicatief, geen aanbod. Zekerheden: eerste hypotheek, verpanding huurpenningen en opstalpolis. Een financiering is pas zeker zodra een investeerder het acceptatieformulier heeft ondertekend.</p>
 </div>
