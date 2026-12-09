@@ -42,19 +42,20 @@
     loanDurationUnit: RU.hubspot.loanDurationUnit || 'months',
     endpoint: 'https://api.hsforms.com/submissions/v3/integration/submit/',
     dryRun: /[?&]dc-dry=1/.test(location.search) || !!(SCRIPT && SCRIPT.hasAttribute('data-dry-run')),
-    gateOutcome: RU.ui.gateOutcome,
     blockFreeMail: RU.email.blockFreeMail,
     mxCheck: RU.email.mxCheck,
     extraBlocked: RU.email.extraBlockedDomains || [],
     meetingUrl: RU.ui.meetingUrl,
     meetingModalMinWidth: RU.ui.meetingModalMinWidth || 768,
     phone: RU.ui.phone,
+    contactName: RU.ui.contactName || 'Rients Teernstra',
+    contactEmail: RU.ui.contactEmail || 'rients@briqwise.com',
     googleMapsKey: 'AIzaSyAvGTcXSgj4Zp2y-5ldz0UPNzWZ6qYb2cA', // same key as /lenen/stap-1
     objects: { contact: '0-1', company: '0-2', loan: '2-138893726', collateral: '2-139157927' },
     rules: {
       min: RU.loan.min, max: RU.loan.max, ltvMax: RU.loan.ltvMax, ltvRateUp: RU.loan.ltvHigherRate, sweet: RU.loan.sweetspotMax, good: RU.loan.goodMax,
       ltvFree: RU.repayment.interestOnlyLtv, ltvFreeShort: RU.repayment.shortTermInterestOnlyLtv, shortTerm: RU.repayment.shortTermMonths, linearYears: RU.repayment.linearYears,
-      terms: RU.loan.termOptionsMonths || [3, 6, 12, 24, 36, 48, 60, 120, 240],
+      terms: RU.loan.termOptionsMonths || [3, 6, 12, 24, 36, 48, 60],
       fee: RU.costs.financingFee, feeMinBase: RU.costs.financingFeeMinBase, mgmt: RU.costs.managementFee,
       borgLowLtv: RU.guarantee.lowLtv, borgLowPct: RU.guarantee.lowLtvPct,
       rateMin: RU.rate.min, rateMax: RU.rate.max, surcharges: (RU.rate.termSurcharges || []).slice().sort(function (a, b) { return b.fromMonths - a.fromMonths; })
@@ -113,19 +114,18 @@
   $$('[data-i]').forEach(function (b) { b.insertAdjacentHTML('afterbegin', svg(b.getAttribute('data-i'))); });
 
   /* ================= state ================= */
-  var S = { doel: 'aankoop', type: 'bedrijfsruimte', gebruik: 'verhuur', aanvrager: 'bv', box3: '', excl: 'nee', eig: 'vol', bank: 'nee' };
+  var S = { doel: 'aankoop', type: 'bedrijfsruimte', gebruik: 'verhuur', aanvrager: 'onderneming', box3: '', excl: 'nee', eig: 'vol', urg: '' };
+  /* the exact amounts: typed values are kept as-is, the sliders show them clamped to their range */
+  var VAL = { waarde: 0, bedrag: 0 };
   var done = { kvk: true, ib: true };
-  var bz = {};
   var startedAt = Date.now();
   var lastResult = null;
-  var URG = ['Binnen 2 weken', 'Binnen 1 maand', 'Binnen 3 maanden', 'Oriënterend'];
-  var URG_V = ['2_weken', '1_maand', '3_maanden', 'orienterend'];
-  var BIJZ = [['casino_huurder', 'Huurder is een casino'], ['starter', 'Starter of gewijzigde exploitatie'], ['faillissement', 'Eerder failliet'], ['bkr', 'BKR-achterstand'], ['negatieve_publiciteit', 'Negatief in het nieuws'], ['bestemming', 'Gebruik niet conform bestemming'], ['buitenland', 'Onderpand in het buitenland'], ['verzekering', 'Onderpand niet volledig verzekerd']];
+  var URG = { '2_weken': 'Binnen 2 weken', '1_maand': 'Binnen 1 maand', '3_maanden': 'Binnen 3 maanden', orienterend: 'Oriënterend' };
   var LBL = {
     doel: { aankoop: 'Aankoop', herfin: 'Herfinanciering', verbouw: 'Verbouwing', project: 'Nieuwbouw of transformatie', bedrijf: 'Bedrijfsfinanciering' },
     type: { bedrijfsruimte: 'Bedrijfsruimte', combi: 'Bedrijf + woning', woning: 'Woning', winkel: 'Winkel of horeca', recreatie: 'Recreatie', grond: 'Agrarisch of grond' },
     gebruik: { verhuur: 'Verhuurd', eigen: 'Eigen gebruik', combi: 'Combinatie' },
-    aanvrager: { bv: 'BV of NV', ez: 'Eenmanszaak of vof', prive: 'Privé (box 3)' }
+    aanvrager: { onderneming: 'Onderneming', prive: 'Privé (box 3)' }
   };
   /* HubSpot option values of existing properties */
   var HS_DOEL = { aankoop: 'Ik wil vastgoed aankopen', herfin: 'Ik wil mijn vastgoed herfinancieren', verbouw: 'Ik wil mijn vastgoed verbouwen', project: 'Ik wil een vastgoed ontwikkelproject financieren', bedrijf: 'Ik wil een bedrijfsfinanciering afsluiten met vastgoed als onderpand' };
@@ -158,6 +158,7 @@
       b.addEventListener('click', function () {
         S[k] = b.getAttribute('data-v'); draw();
         if (k === 'aanvrager') $('box3w').hidden = S.aanvrager !== 'prive';
+        if (k === 'urg') $('urgErr').textContent = '';
         if (['doel', 'type', 'gebruik', 'aanvrager', 'eig'].indexOf(k) > -1) renderDocs();
         upd();
       });
@@ -167,14 +168,29 @@
 
   $$('[data-s]').forEach(function (b) {
     b.addEventListener('click', function () {
-      var r = $(b.getAttribute('data-s')); var st = b.getAttribute('data-s') === 'waarde' ? 50000 : 25000;
-      r.value = Math.min(+r.max, Math.max(+r.min, +r.value + st * (+b.getAttribute('data-d')))); upd();
+      var k = b.getAttribute('data-s'), st = k === 'waarde' ? 50000 : 25000;
+      setVal(k, Math.max(0, Math.round((VAL[k] + st * (+b.getAttribute('data-d'))) / st) * st)); upd();
     });
+  });
+  var NUM_IN = { waarde: 'wIn', bedrag: 'bIn' };
+  function parseEur(v) { var n = parseInt(String(v || '').replace(/[^0-9]/g, ''), 10); return n > 0 ? n : 0; }
+  function fmtNum(n) { return n ? '€ ' + Math.round(n).toLocaleString('nl-NL') : ''; }
+  /* set an amount from the slider, the +/- buttons, a prefill or typing (typing keeps the field as typed until blur) */
+  function setVal(k, n, typing) {
+    VAL[k] = n; var r = $(k); r.value = Math.min(+r.max, Math.max(+r.min, n || +r.min));
+    if (!typing) $(NUM_IN[k]).value = fmtNum(n);
+  }
+  ['waarde', 'bedrag'].forEach(function (k) {
+    $(k).addEventListener('input', function () { setVal(k, +$(k).value); });
+    var inp = $(NUM_IN[k]);
+    inp.addEventListener('input', function () { setVal(k, parseEur(inp.value), true); upd(); });
+    inp.addEventListener('blur', function () { inp.value = fmtNum(VAL[k]); });
+    inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } });
   });
   function fill(r) { r.style.setProperty('--p', ((r.value - r.min) / (r.max - r.min) * 100) + '%'); }
 
   function docList() {
-    var d = [['taxatie', 'Taxatierapport (max. 9 maanden)'], ['foto', 'Foto onderpand']];
+    var d = [['taxatie', 'Taxatierapport (max. 9 maanden)']];
     if (S.doel === 'aankoop') d.push(['koopcontract', 'Koopcontract']);
     if (S.gebruik !== 'eigen') d.push(['huurcontracten', 'Huurcontracten']);
     if (S.aanvrager !== 'prive') d.push(['kvk', 'KvK-uittreksel'], ['jaarcijfers', 'Jaarcijfers']);
@@ -192,7 +208,6 @@
     });
   }
   function renderDocs() { chips($('docs'), docList(), done, 'ok', 'ok'); }
-  function renderBijz() { chips($('bijz'), BIJZ, bz, 'wa', 'alert'); }
 
   /* ================= calculations ================= */
   function aflossing(b, w, m) {
@@ -201,18 +216,19 @@
   }
   function opslag(m) { for (var i = 0; i < R.surcharges.length; i++) if (m >= R.surcharges[i].fromMonths) return R.surcharges[i].pct; return 0; }
   function calc(wAdj) {
-    var w = +$('waarde').value * (1 + (wAdj || 0) / 100), b = +$('bedrag').value, m = termAt($('looptijd').value), l = b / w;
+    var w = VAL.waarde * (1 + (wAdj || 0) / 100), b = VAL.bedrag, m = termAt($('looptijd').value), l = b / w;
     var dl = docList(), have = dl.filter(function (d) { return done[d[0]]; });
     var pct = Math.round(have.length / dl.length * 100);
+    w = w || 1;
     var ko = S.excl === 'ja' ? 'branche' : S.eig === 'opstal' ? 'opstal' : (S.aanvrager === 'prive' && S.gebruik === 'eigen') ? 'consument' : '';
     var fit = b >= R.min && b <= R.max && l <= R.ltvMax;
-    var twijfel = BIJZ.some(function (x) { return bz[x[0]]; }) || (S.aanvrager === 'prive' && S.box3 === 'nee');
+    /* free-text bijzonderheden do not change the outcome; they go to the account manager */
+    var twijfel = S.aanvrager === 'prive' && S.box3 === 'nee';
     var a = aflossing(b, w, m), ops = opslag(m), maxF = Math.min(w * R.ltvMax, R.max);
     return {
       w: w, b: b, m: m, l: l, pct: pct, fit: fit, ko: ko, twijfel: twijfel, a: a, ops: ops, maxF: maxF,
       o: ko ? 'knockout' : (!fit || twijfel) ? 'maatwerk' : pct >= 80 ? 'term_sheet' : 'dossier_aanvullen',
       have: have, miss: dl.filter(function (d) { return !done[d[0]]; }),
-      borg: S.aanvrager === 'bv' ? (l <= R.borgLowLtv ? R.borgLowPct * b : b) : 0,
       fee: R.fee * Math.max(b, R.feeMinBase), mgmt: b * R.mgmt,
       rLo: R.rateMin + ops, rHi: R.rateMax + ops
     };
@@ -221,17 +237,27 @@
   function termAt(i) { var t = R.terms; return t[Math.max(0, Math.min(t.length - 1, +i))]; }
   function monthly(r, rate) { return (r.b * rate / 100 + r.a.perJaar) / 12; }
 
-  var ST = { knockout: ['da', 'Niet mogelijk'], term_sheet: ['ok', 'Kansrijk'], dossier_aanvullen: ['wa', 'Aanvullen'], maatwerk: ['mw', 'Maatwerk'] };
+  var ST = { knockout: ['da', 'Niet mogelijk'], term_sheet: ['ok', 'Kansrijk'], dossier_aanvullen: ['ok', 'Kansrijk'], maatwerk: ['mw', 'Maatwerk'] };
   var COL = { ok: ['#067647', '#ecfdf3', '#abefc6'], wa: ['#b54708', '#fffaeb', '#fedf89'], da: ['#c01048', '#fff1f3', '#fecdd6'], mw: ['#493379', '#f4f1fa', '#d9d1ea'] };
 
+  /* hard limits on step 1: amount within min-max and LTV within the maximum */
+  function limitMsg(r) {
+    if (!VAL.waarde) return 'Vul de waarde van je pand in.';
+    if (!VAL.bedrag) return 'Vul het bedrag in dat je wilt lenen.';
+    if (r.b < R.min) return 'We financieren vanaf ' + eur(R.min) + '. Een lager bedrag kunnen we niet financieren.';
+    if (r.b > R.max) return 'We financieren tot maximaal ' + eur(R.max) + '. Een hoger bedrag kunnen we niet financieren.';
+    if (r.l > R.ltvMax) return 'Je wilt meer lenen dan ' + pctL(R.ltvMax) + ' van de waarde van je pand. Dat financieren we niet. Bij deze waarde kun je maximaal ' + eur(r.maxF) + ' lenen.';
+    return '';
+  }
   function upd() {
     $$('input[type=range]').forEach(fill);
     var r = calc();
-    $('wOut').textContent = eur(r.w); $('bOut').textContent = eur(r.b);
     $('bHint').textContent = r.b <= R.sweet ? 'Sweetspot: hier kunnen we het snelst schakelen.' : r.b <= R.good ? 'Goed mogelijk.' : 'Mogelijk, maar dan moet alles kloppen.';
+    var lm = limitMsg(r), le = $('limitErr'); le.hidden = !lm; le.textContent = lm;
+    $('bIn').classList.toggle('bad', !!lm && !!VAL.bedrag && (r.b < R.min || r.b > R.max || r.l > R.ltvMax));
     var bar = $('ltvBar'); bar.style.width = Math.min(r.l * 100, 100) + '%';
     bar.style.background = r.l <= R.ltvRateUp ? '#067647' : r.l <= R.ltvMax ? '#f79009' : '#c01048';
-    $('ltvTxt').textContent = (r.l * 100).toFixed(1).replace('.', ',') + '%';
+    $('ltvTxt').textContent = VAL.waarde ? (r.l * 100).toFixed(1).replace('.', ',') + '%' : '';
     $('ring').setAttribute('stroke-dashoffset', (113.1 * (1 - r.pct / 100)).toFixed(1));
     $('docPct').textContent = r.pct + '%';
     var st = ST[r.o], c = COL[st[0]], p = $('stat'); p.textContent = st[1]; p.style.color = c[0];
@@ -243,15 +269,18 @@
     $('lOut').textContent = lt(r.m);
     var lh = $('lHint');
     if (r.ops) { lh.className = 'dc-note wa'; lh.innerHTML = svg('alert') + '<span><b>Renteopslag van +' + pc(r.ops) + '</b> bij deze looptijd. Investeerders hebben een voorkeur voor 60 maanden.</span>'; }
-    else if (r.m === 60) { lh.className = 'dc-note ok'; lh.innerHTML = svg('ok') + '<span><b>Voorkeurslooptijd</b> van investeerders. Geen renteopslag.</span>'; }
-    else { lh.className = 'dc-note'; lh.innerHTML = '<span>Geen renteopslag bij deze looptijd. Investeerders hebben een voorkeur voor 60 maanden.</span>'; }
+    else if (r.m === 60) { lh.className = 'dc-note ok'; lh.innerHTML = svg('ok') + '<span><b>Voorkeurslooptijd</b> van investeerders.</span>'; }
+    else { lh.className = 'dc-note'; lh.innerHTML = '<span>Investeerders hebben een voorkeur voor 60 maanden.</span>'; }
     $('cVrij').textContent = eur(r.a.vrij);
     $('cAfl').textContent = r.a.perJaar ? eur(r.a.perJaar) + ' per jaar' : 'Geen';
     $('cRule').textContent = r.a.kort ? 'Looptijd tot ' + R.shortTerm + ' maanden: aflossingsvrij tot ' + pctL(R.ltvFreeShort) + ' LTV, het meerdere los je af binnen de looptijd.' : 'Tot ' + pctL(R.ltvFree) + ' LTV aflossingsvrij, het meerdere los je lineair af in ' + R.linearYears + ' jaar.';
-    $('uOut').textContent = URG[+$('urg').value];
     return r;
   }
-  ['waarde', 'bedrag', 'looptijd', 'urg'].forEach(function (k) { $(k).addEventListener('input', upd); });
+  ['waarde', 'bedrag', 'looptijd'].forEach(function (k) { $(k).addEventListener('input', upd); });
+  $('toStep2').addEventListener('click', function () {
+    var m = limitMsg(calc()); if (m) { track('limit_block', { dc_error: m }); return $(VAL.waarde ? 'bIn' : 'wIn').focus(); }
+    go(2);
+  });
 
   /* ================= navigation ================= */
   var steps = $$('section[data-step]');
@@ -299,71 +328,42 @@
   var KO_ON = { branche: function () { return S.excl === 'ja'; }, opstal: function () { return S.eig === 'opstal'; }, consument: function () { return S.aanvrager === 'prive' && S.gebruik === 'eigen'; } };
   var KO_SHORT = { branche: 'Uitgesloten sector', opstal: 'Recht van opstal', consument: 'Consumentenfinanciering' };
   var KO = {
-    branche: 'Briqwise financiert geen ondernemers of huurders die actief zijn in seks, wapens of drugs, en geen casino in eigen beheer. Ook niet als maatwerk. Is alleen je huurder een casino? Kies dan Nee en tik bij bijzonderheden \'Huurder is een casino\' aan.',
+    branche: 'Briqwise financiert geen ondernemers of huurders die actief zijn in seks, wapens of drugs, en geen casino in eigen beheer. Ook niet als maatwerk. Is alleen je huurder een casino? Kies dan Nee en vermeld het bij bijzonderheden.',
     opstal: 'Een recht van opstal accepteren we niet als onderpand, ook niet als maatwerk. Erfpacht kan wel.',
     consument: 'Privé lenen voor een pand dat je zelf gebruikt is een consumentenfinanciering in de zin van de Wft. Die bieden we niet aan op ons platform. Lenen voor verhuur vanuit box 3 kan wel.'
   };
   function outcome(r) {
     if (r.ko) return ['da', 'ban', 'Dit kunnen we helaas niet financieren', KO[r.ko]];
     var hr = r.l > R.ltvRateUp ? ' Een LTV boven ' + pctL(R.ltvRateUp) + ' betekent doorgaans een hogere rente.' : '';
-    var bk = S.bank === 'ja' ? ' Heeft je bank nee gezegd? Dat is voor ons geen belemmering.' : '';
-    if (r.o === 'maatwerk') {
-      var why = !r.fit ? (r.l > R.ltvMax ? 'Je wilt meer lenen dan ' + pctL(R.ltvMax) + ' van de waarde van je pand.' : 'Het bedrag valt buiten ' + eur(R.min) + ' tot ' + eur(R.max) + '.') : 'Er zijn punten die een accountmanager eerst met je wil bespreken.';
-      return ['mw', 'msg', 'Maatwerk: bespreek het met een accountmanager', why + ' We denken in wat wél kan: vaak is er een route, bijvoorbeeld met een lager bedrag of meer eigen inbreng.' + bk];
-    }
-    if (r.o === 'term_sheet') return ['ok', 'check', 'Kansrijk: klaar voor een voorstel', 'Je aanvraag past binnen onze voorwaarden en je stukken zijn vrijwel compleet. Na het indienen ontvang je binnen één werkdag een indicatief voorstel (term sheet).' + hr + bk];
-    return ['wa', 'file', 'Kansrijk: verzamel nog een paar stukken', 'Je aanvraag past binnen onze voorwaarden. Met de ontbrekende stukken ontvang je binnen één werkdag een indicatief voorstel (term sheet).' + hr + bk];
+    if (r.o === 'maatwerk') return ['mw', 'msg', 'Maatwerk: ' + firstName() + ' bespreekt je situatie met je', 'Je leent privé, maar voldoet nog niet aan de voorwaarden voor box 3. Dien je aanvraag hieronder in, dan neemt ' + firstName() + ' contact met je op om te kijken wat wel kan.'];
+    return ['ok', 'check', 'Kansrijk: we nemen je aanvraag graag in behandeling', 'Je financiering past binnen onze voorwaarden. Dien je aanvraag hieronder in en stuur je stukken naar ' + firstName() + '. Dan maakt hij een indicatief voorstel (term sheet) voor je.' + hr];
   }
+  function firstName() { return String(CONFIG.contactName).split(' ')[0]; }
   $('toResult').addEventListener('click', function () {
+    if (!S.urg) { $('urgErr').textContent = 'Kies wanneer het rond moet zijn.'; return; }
     var r = upd(); lastResult = r; var t = outcome(r), c = COL[t[0]], bx = $('oBox');
     bx.style.color = c[0]; bx.style.background = c[1]; bx.style.borderColor = c[2];
     $('oIcon').innerHTML = svg(t[1]); $('oTitle').textContent = t[2]; $('oText').textContent = t[3];
-    bx.hidden = CONFIG.gateOutcome && !r.ko && !reportSent;
     $('koBox').hidden = !r.ko;
-    $('gate').hidden = !!r.ko || reportSent;
-    $('detail').hidden = !!r.ko || !reportSent;
-    if (reportSent && !r.ko) renderReport(r);
+    $('detail').hidden = !!r.ko;
+    if (!r.ko) renderResult(r);
     go(4);
     track('outcome', { dc_outcome: r.o, dc_ltv: Math.round(r.l * 1000) / 10, dc_amount: r.b });
   });
 
-  /* ================= report ================= */
-  function renderReport(r) {
+  /* ================= result ================= */
+  function renderResult(r) {
     $('cLeen').textContent = eur(r.b); $('cWaarde').textContent = eur(r.w);
     $('cLoop').textContent = lt(r.m) + (r.m >= 12 ? ' (' + r.m + ' mnd)' : '');
     $('cMeta').textContent = [LBL.doel[S.doel], LBL.type[S.type], LBL.gebruik[S.gebruik], LBL.aanvrager[S.aanvrager], 'LTV ' + (r.l * 100).toFixed(1).replace('.', ',') + '%'].join(' · ');
-    $('dMax').textContent = eur(r.maxF); $('dGap').textContent = eur(Math.max(0, r.b - r.maxF));
     $('dRente').textContent = pc(r.rLo) + ' – ' + pc(r.rHi);
     $('dMnd').textContent = eur(monthly(r, r.rLo)) + ' – ' + eur(monthly(r, r.rHi));
-    $('dAfl').textContent = eur(r.a.perJaar);
-    $('dBorg').textContent = S.aanvrager === 'bv' ? eur(r.borg) + (r.l <= R.borgLowLtv ? ' (' + pctL(R.borgLowPct) + ')' : ' (100%)') : 'n.v.t.';
-    $('dFee').textContent = eur(r.fee); $('dBeh').textContent = eur(r.mgmt);
-    var op = options(r); $('optsBox').hidden = !op.length; $('dOpts').innerHTML = op.map(function (x) { return '<li>' + x + '</li>'; }).join('');
-    $('dMiss').innerHTML = r.miss.length ? r.miss.map(function (m) { return '<li>' + m[1] + '</li>'; }).join('') : '<li class="y" style="color:#067647">Niets: je hebt alle stukken al. Je levert ze aan na het indienen.</li>';
+    $('dAfl').textContent = r.a.perJaar ? eur(r.a.perJaar) : 'Geen';
+    $('dFee').textContent = eur(r.fee);
+    $('dSend').innerHTML = docList().map(function (d) { return '<li>' + d[1] + '</li>'; }).join('');
     $('dNote').textContent = S.eig === 'erfpacht' ? 'Erfpacht: de einddatum moet minimaal 10 jaar na het einde van de financiering liggen.' : '';
     $('meetLink').href = CONFIG.meetingUrl;
-    $('wi').value = 0; wiUpd();
   }
-  /* routes for a request that does not fit as entered */
-  function options(r) {
-    var o = [];
-    if (r.b > R.max) o.push('Boven ' + eur(R.max) + ' financieren we niet via het platform. Bespreek met een accountmanager welk deel wel kan.');
-    else if (r.b < R.min) o.push('We financieren vanaf ' + eur(R.min) + '. Leen je net minder? Bespreek het met een accountmanager.');
-    if (r.l > R.ltvMax && r.b <= R.max) {
-      o.push('<b>Leen maximaal ' + eur(r.maxF) + '.</b> Dan blijf je binnen ' + pctL(R.ltvMax) + ' van de waarde van je pand.');
-      o.push('<b>Breng ' + eur(r.b - r.maxF) + ' extra eigen geld in</b> en leen de rest bij ons.');
-      o.push('<b>Is je pand meer waard dan je denkt?</b> Een recente taxatie kan je ruimte vergroten. Kijk hieronder wat een andere taxatie doet.');
-      o.push('<b>Heb je nog een pand?</b> Bespreek met een accountmanager of je dat kunt inbrengen als extra onderpand.');
-    }
-    return o;
-  }
-  function wiUpd() {
-    var v = +$('wi').value; fill($('wi')); $('wiOut').textContent = (v > 0 ? '+' : '') + v + '%';
-    var r = calc(v);
-    $('wiRes').innerHTML = 'Taxatie ' + eur(r.w) + ' → LTV <b>' + (r.l * 100).toFixed(1).replace('.', ',') + '%</b>, aflossing ' + (r.a.perJaar ? eur(r.a.perJaar) + ' per jaar' : 'niet verplicht') + '. ' +
-      (r.l <= R.ltvMax ? '<span style="color:#067647">Binnen de grens.</span>' : '<span style="color:#b54708">Boven ' + pctL(R.ltvMax) + ': leen maximaal ' + eur(r.maxF) + ' of breng ' + eur(r.b - r.maxF) + ' extra eigen geld in.</span>');
-  }
-  $('wi').addEventListener('input', wiUpd);
 
   /* ================= business e-mail validation ================= */
   var FREE = 'gmail.com googlemail.com hotmail.com hotmail.nl hotmail.be outlook.com outlook.nl outlook.be live.com live.nl live.be msn.com icloud.com me.com mac.com yahoo.com yahoo.nl ymail.com aol.com gmx.com gmx.net gmx.de web.de mail.com proton.me protonmail.com pm.me zoho.com yandex.com ziggo.nl kpnmail.nl kpnplanet.nl planet.nl home.nl hetnet.nl chello.nl upcmail.nl casema.nl quicknet.nl zeelandnet.nl tele2.nl online.nl caiway.nl telfort.nl versatel.nl xs4all.nl solcon.nl hccnet.nl telenet.be skynet.be scarlet.be'.split(' ');
@@ -418,15 +418,15 @@
       F('dc_loan_amount', r.b), F('dc_property_value', Math.round(r.w)), F('dc_term_months', r.m),
       F('dc_ltv', Math.round(r.l * 1000) / 10),
       F('dc_usage', S.gebruik), F('dc_applicant_type', S.aanvrager), F('dc_box3_criteria', S.aanvrager === 'prive' ? (S.box3 || 'onbekend') : 'nvt'),
-      F('dc_ownership', S.eig), F('dc_bank_declined', S.bank), F('dc_urgency', URG_V[+$('urg').value]),
-      F('dc_special_circumstances', BIJZ.filter(function (x) { return bz[x[0]]; }).map(function (x) { return x[0]; }).join(';')),
+      F('dc_ownership', S.eig), F('dc_urgency', S.urg),
+      F('dc_special_circumstances_text', bijz()),
       F('dc_documents_ready', r.have.map(function (d) { return d[0]; }).join(';')),
       F('dc_documents_missing', r.miss.map(function (d) { return d[0]; }).join(';')),
       F('dc_documents_missing_text', r.miss.map(function (d) { return d[1]; }).join(', ') || 'niets, je hebt alle stukken al klaarliggen'),
       F('dc_dossier_completeness', r.pct),
       F('dc_outcome', r.o),
       F('dc_max_financing', Math.round(r.maxF)), F('dc_annual_repayment', Math.round(r.a.perJaar)),
-      F('dc_guarantee_amount', Math.round(r.borg)), F('dc_financing_fee', Math.round(r.fee)),
+      F('dc_financing_fee', Math.round(r.fee)),
       F('dc_rate_surcharge', r.ops), F('dc_monthly_low', Math.round(monthly(r, r.rLo))), F('dc_monthly_high', Math.round(monthly(r, r.rHi))),
       F('dc_report_summary', summary(r))
     ];
@@ -434,14 +434,15 @@
     var prev = ss('dc_prev'); if (prev) f.push(F('previous_page_before_conversion', prev));
     return f.filter(function (x) { return x.objectTypeId !== C || x.value !== ''; });
   }
+  function bijz() { return ($('bijzTxt').value || '').trim(); }
   function summary(r) {
     return [
       'Leensom ' + eur(r.b) + ' | Waarde ' + eur(r.w) + ' | LTV ' + (r.l * 100).toFixed(1).replace('.', ',') + '% | Looptijd ' + r.m + ' mnd',
       LBL.doel[S.doel] + ' | ' + LBL.type[S.type] + ' | ' + LBL.gebruik[S.gebruik] + ' | ' + LBL.aanvrager[S.aanvrager] + ' | ' + (S.eig === 'vol' ? 'Volle eigendom' : S.eig === 'erfpacht' ? 'Erfpacht' : 'Opstal'),
       'Max. financiering ' + eur(r.maxF) + ' | Aflossing ' + eur(r.a.perJaar) + ' p/j | Indicatie maandlast ' + eur(monthly(r, r.rLo)) + ' - ' + eur(monthly(r, r.rHi)),
-      'Borgstelling ' + (S.aanvrager === 'bv' ? eur(r.borg) : 'n.v.t.') + ' | Financieringsfee ' + eur(r.fee) + ' | Beheer ' + eur(r.mgmt) + ' p/j | Rente indicatief ' + pc(r.rLo) + ' - ' + pc(r.rHi),
+      'Financieringsfee ' + eur(r.fee) + ' | Beheer ' + eur(r.mgmt) + ' p/j | Rente indicatief ' + pc(r.rLo) + ' - ' + pc(r.rHi),
       'Stukken ' + r.pct + '% compleet | Ontbreekt: ' + (r.miss.map(function (d) { return d[1]; }).join(', ') || 'niets'),
-      'Bijzonderheden: ' + (BIJZ.filter(function (x) { return bz[x[0]]; }).map(function (x) { return x[1]; }).join(', ') || 'geen') + ' | Bank afgewezen: ' + S.bank + ' | Urgentie: ' + URG[+$('urg').value]
+      'Bijzonderheden: ' + (bijz() || 'geen') + ' | Rond: ' + (URG[S.urg] || 'onbekend')
     ].join('\n');
   }
 
@@ -477,55 +478,19 @@
     }
     return root.querySelector('form[data-dc-form="' + key + '"]');
   }
-  var forms = { report: adopt('report'), caseSubmit: adopt('case') };
+  var forms = { caseSubmit: adopt('case') };
   function setErr(key, msg) { var f = forms[key]; var e = f && f.querySelector('[data-dc-err]'); if (e) e.textContent = msg; if (msg) track('form_error', { dc_form: key, dc_error: msg }); }
   function val(f, n) { var el = f.querySelector('[name="' + n + '"]'); if (!el) return ''; if (el.type === 'checkbox') return el.checked ? 'true' : ''; return (el.value || '').trim(); }
   function busy(f, on) { var b = f.querySelector('[type=submit]'); if (b) { b.disabled = on; if (on) { b.dataset.t = b.textContent; b.textContent = 'Even geduld…'; } else if (b.dataset.t) b.textContent = b.dataset.t; } }
   function isBot(f) { return val(f, 'dc_website') !== '' || Date.now() - startedAt < 4000; }
 
-  /* Capture-phase listener: runs before Webflow's own handler and stops it, so the data goes to HubSpot only (no double submission). */
-  var reportSent = false;
-  if (forms.report) {
-    var em = forms.report.querySelector('[name="email"]');
-    /* the blur check only clears its own message, never another field's error */
-    if (em) em.addEventListener('blur', function () { if (!em.value) return; validateEmail(em.value).then(function (m) { em.classList.toggle('bad', !!m); if (m) setErr('report', m); else if (em.dataset.err) setErr('report', ''); em.dataset.err = m ? '1' : ''; }); });
-    if (em) em.addEventListener('input', function () { em.classList.remove('bad'); setErr('report', ''); });
-    forms.report.addEventListener('submit', function (e) {
-      e.preventDefault(); e.stopImmediatePropagation();
-      var f = forms.report, r = lastResult || calc();
-      if (!val(f, 'firstname')) return setErr('report', 'Vul je voornaam in.');
-      if (f.querySelector('[name="lastname"]') && !val(f, 'lastname')) return setErr('report', 'Vul je achternaam in.');
-      if (val(f, 'phone') && val(f, 'phone').replace(/\D/g, '').length < 10) return setErr('report', 'Vul een geldig telefoonnummer in, of laat het veld leeg.');
-      busy(f, true);
-      validateEmail(val(f, 'email')).then(function (m) {
-        if (m) { busy(f, false); if (em) em.classList.add('bad'); return setErr('report', m); }
-        if (isBot(f)) { busy(f, false); return showReport(r); }
-        var fields = [F('firstname', val(f, 'firstname')), F('lastname', val(f, 'lastname')), F('email', val(f, 'email').toLowerCase()), F('phone', val(f, 'phone')), F('company', val(f, 'company'))];
-        /* the business as Company, only when a name was given */
-        if (val(f, 'company')) fields.push(F('name', val(f, 'company'), CONFIG.objects.company));
-        if (val(f, 'marketing_consent')) fields.push(F('marketing_consent', 'true'));
-        return hsSubmit('report', fields.concat(caseFields(r))).then(function (res) {
-          busy(f, false);
-          if (!res.ok) return setErr('report', res.msg);
-          ss('dc_email', val(f, 'email').toLowerCase());
-          var ph = forms.caseSubmit && forms.caseSubmit.querySelector('[name="phone"]'); if (ph && !ph.value) ph.value = val(f, 'phone');
-          if (ph && ph.value && $('phKnown')) { $('phVal').textContent = ph.value; $('phKnown').hidden = false; $('phWrap').hidden = true; }
-          track('generate_lead', { dc_form: 'report', dc_outcome: r.o, dc_prefilled: PRE_ON ? 1 : 0 });
-          showReport(r);
-        });
-      });
-    }, true);
-  }
-  function showReport(r) {
-    reportSent = true; $('gate').hidden = true; $('detail').hidden = false; $('oBox').hidden = false; renderReport(r);
-    $('detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
-
-  /* ================= case indienen ================= */
-  $('openCase').addEventListener('click', function () {
-    $('caseWrap').hidden = false; $('caseCta').hidden = true; loadPlaces(); track('case_open');
-    var a = forms.caseSubmit && forms.caseSubmit.querySelector('[name="address"]'); if (a) a.focus();
-  });
+  /* ================= aanvraag indienen ================= */
+  var em = forms.caseSubmit && forms.caseSubmit.querySelector('[name="email"]');
+  /* the blur check only clears its own message, never another field's error */
+  if (em) em.addEventListener('blur', function () { if (!em.value) return; validateEmail(em.value).then(function (m) { em.classList.toggle('bad', !!m); if (m) setErr('caseSubmit', m); else if (em.dataset.err) setErr('caseSubmit', ''); em.dataset.err = m ? '1' : ''; }); });
+  if (em) em.addEventListener('input', function () { em.classList.remove('bad'); setErr('caseSubmit', ''); });
+  var adr = forms.caseSubmit && forms.caseSubmit.querySelector('[name="address"]');
+  if (adr) adr.addEventListener('focus', loadPlaces);
 
   function loadPlaces() {
     var input = forms.caseSubmit && forms.caseSubmit.querySelector('[name="address"]');
@@ -559,17 +524,22 @@
       e.preventDefault(); e.stopImmediatePropagation();
       var f = forms.caseSubmit, r = lastResult || calc(), L = CONFIG.objects.loan, K = CONFIG.objects.collateral;
       var pcode = val(f, 'postcode_vastgoed').toUpperCase().replace(/\s+/g, '');
+      if (!val(f, 'firstname')) return setErr('caseSubmit', 'Vul je voornaam in.');
+      if (!val(f, 'lastname')) return setErr('caseSubmit', 'Vul je achternaam in.');
+      if (!val(f, 'email')) return setErr('caseSubmit', 'Vul je e-mailadres in.');
+      if (val(f, 'phone').replace(/\D/g, '').length < 10) return setErr('caseSubmit', 'Vul een geldig telefoonnummer in.');
       if (!val(f, 'address')) return setErr('caseSubmit', 'Vul het adres van je pand in.');
       if (!/^\d{4}[A-Z]{2}$/.test(pcode)) return setErr('caseSubmit', 'Vul een geldige postcode in, bijvoorbeeld 1234AB.');
-      if (val(f, 'phone').replace(/\D/g, '').length < 10) return setErr('caseSubmit', 'Vul een geldig telefoonnummer in.');
-      var email = ss('dc_email') || val(forms.report, 'email').toLowerCase();
-      if (!email) return setErr('caseSubmit', 'Vraag eerst je rapport aan.');
       setErr('caseSubmit', ''); busy(f, true);
+      validateEmail(val(f, 'email')).then(function (m) {
+      if (m) { busy(f, false); if (em) em.classList.add('bad'); return setErr('caseSubmit', m); }
       if (isBot(f)) return done_();
+      var email = val(f, 'email').toLowerCase();
       var street = val(f, 'straatnaam_vastgoed'), nr = val(f, 'huisnummer_vastgoed'), add = val(f, 'huisnummer_toevoeging_los'), city = val(f, 'plaatsnaam_vastgoed');
       var full = street ? (street + ' ' + nr + add + (city ? ', ' + city : '')) : val(f, 'address');
       var fields = [
-        F('email', email), F('phone', val(f, 'phone')),
+        F('firstname', val(f, 'firstname')), F('lastname', val(f, 'lastname')), F('email', email), F('phone', val(f, 'phone')), F('company', val(f, 'company')),
+        F('marketing_consent', val(f, 'marketing_consent')),
         F('dc_notes', val(f, 'dc_notes')),
         F('appraisal_value', Math.round(r.w)), F('desired_loan_amount', r.b), F('ltv', (r.l * 100).toFixed(2)),
         F('dc_case_submitted', 'true'),
@@ -582,12 +552,21 @@
         F('loan_amount', r.b, L), F('loan_duration_imp', CONFIG.loanDurationUnit === 'years' ? Math.round(r.m / 12 * 10) / 10 : r.m, L),
         F('loan_status', 'new', L), F('bi_loans_id', loanId(), L), F('loan_country', 'nl', L)
       ].concat(caseFields(r)).filter(function (x) { return x.value !== ''; });
+      /* the business as Company, only when a name was given */
+      if (val(f, 'company')) fields.push(F('name', val(f, 'company'), CONFIG.objects.company));
       hsSubmit('caseSubmit', fields).then(function (res) {
         if (!res.ok) { busy(f, false); return setErr('caseSubmit', res.msg); }
         track('case_submit', { dc_outcome: r.o, dc_amount: r.b });
+        track('generate_lead', { dc_form: 'case', dc_outcome: r.o, dc_prefilled: PRE_ON ? 1 : 0 });
         done_();
       });
-      function done_() { $('caseWrap').hidden = true; $('caseDone').hidden = false; }
+      });
+      function done_() {
+        var where = val(f, 'address') + (val(f, 'plaatsnaam_vastgoed') ? ', ' + val(f, 'plaatsnaam_vastgoed') : '');
+        $('mailDocs').href = 'mailto:' + CONFIG.contactEmail + '?subject=' + encodeURIComponent('Stukken financieringsaanvraag ' + where);
+        $('caseWrap').hidden = true; $('meetLink').hidden = true; $('caseDone').hidden = false;
+        $('caseDone').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
     }, true);
   }
 
@@ -619,30 +598,28 @@
     if (!small && embeddable) { e.preventDefault(); openMeeting(CONFIG.meetingUrl); }
   });
 
-  if ($('phEdit')) $('phEdit').addEventListener('click', function (e) {
-    e.preventDefault(); $('phKnown').hidden = true; $('phWrap').hidden = false;
-    var i = $('phWrap').querySelector('input'); i.focus(); i.select();
-  });
 
   var PRE_ON = !!(PRE.waarde || PRE.bedrag || PRE.looptijd || PRE.doel || PRE.type);
 
   /* ================= rule-driven UI ================= */
   (function applyRules() {
-    var b = $('bedrag'); b.min = R.min; b.max = R.max; b.value = Math.min(R.max, Math.max(R.min, +b.value));
+    var b = $('bedrag'); b.min = R.min; b.max = R.max;
     var lt = $('looptijd'), i60 = R.terms.indexOf(60); lt.max = R.terms.length - 1; lt.value = i60 > -1 ? i60 : Math.floor(R.terms.length / 2);
     $('minL').textContent = eur(R.min); $('maxL').textContent = 'max. ' + eur(R.max);
     $('tickMax').style.left = $('tickMaxL').style.left = (R.ltvMax * 100) + '%'; $('tickMaxL').textContent = 'max ' + pctL(R.ltvMax);
     $('tickFree').style.left = $('tickFreeL').style.left = (R.ltvFree * 100) + '%'; $('tickFreeL').textContent = pctL(R.ltvFree);
     /* prefill: clamp to the sliders; the term snaps to the nearest option */
-    if (PRE.waarde) { var wv = $('waarde'); wv.value = Math.min(+wv.max, Math.max(+wv.min, PRE.waarde)); }
-    if (PRE.bedrag) b.value = Math.min(R.max, Math.max(R.min, PRE.bedrag));
+    setVal('waarde', PRE.waarde || +$('waarde').value);
+    setVal('bedrag', PRE.bedrag || Math.min(R.max, Math.max(R.min, +b.value)));
     if (PRE.looptijd) { var bi = 0; R.terms.forEach(function (t, i) { if (Math.abs(t - PRE.looptijd) < Math.abs(R.terms[bi] - PRE.looptijd)) bi = i; }); lt.value = bi; }
     if (PRE_ON) { var pf = $('prefill'); pf.innerHTML = svg('ok') + '<span>We hebben je gegevens van eerder alvast ingevuld. Klopt het nog? Pas aan wat veranderd is.</span>'; pf.hidden = false; }
+    ['cName1', 'cName2', 'cName3', 'cName4'].forEach(function (k) { if ($(k)) $(k).textContent = firstName(); });
+    $('cMail').textContent = CONFIG.contactEmail; $('mailDocs').href = 'mailto:' + CONFIG.contactEmail;
     root.setAttribute('data-dc-rules', remoteRules ? 'remote' : 'built-in');
   })();
 
   /* ================= init ================= */
-  renderDocs(); renderBijz(); upd(); go(1);
+  renderDocs(); upd(); go(1);
   steps[0].hidden = false;
   track('view', PRE_ON ? { dc_prefilled: 1 } : {});
   }

@@ -77,6 +77,9 @@
 #bw-dc .dc-slh .dc-lbl{margin:0}
 #bw-dc .dc-val{font-family:Ppformula,Manrope,sans-serif;font-size:18px;font-weight:700;color:var(--v);white-space:nowrap}
 #bw-dc .dc-stp{display:flex;align-items:center;gap:8px}
+#bw-dc .dc-num{font-family:Ppformula,Manrope,sans-serif;width:150px;height:38px;border:1px solid var(--bd);border-radius:10px;padding:4px 10px;font-size:17px;font-weight:700;color:var(--v);text-align:right;background:#fff}
+#bw-dc .dc-num:focus{outline:none;border-color:var(--sel);box-shadow:0 0 0 3px rgba(255,123,85,.2)}
+#bw-dc .dc-num.bad{border-color:var(--da);color:var(--da)}
 #bw-dc .dc-stp button{width:34px;height:34px;border-radius:10px;border:1px solid var(--bd);background:#fff;color:var(--v);font-size:18px;line-height:1;cursor:pointer;padding:0}
 #bw-dc input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:36px;background:transparent;margin:0;padding:0}
 #bw-dc input[type=range]:focus{outline:none}
@@ -191,20 +194,21 @@
 <button type="button" class="dc-opt" data-v="recreatie" data-i="tent">Recreatie</button>
 <button type="button" class="dc-opt" data-v="grond" data-i="leaf">Agrarisch of grond</button>
 </div>
-<div class="dc-sl"><div class="dc-slh"><span class="dc-lbl">Waarde van je pand</span><div class="dc-stp"><button type="button" data-s="waarde" data-d="-1" aria-label="Lager">&minus;</button><span class="dc-val" data-dc="wOut"></span><button type="button" data-s="waarde" data-d="1" aria-label="Hoger">+</button></div></div>
+<div class="dc-sl"><div class="dc-slh"><span class="dc-lbl">Waarde van je pand</span><div class="dc-stp"><button type="button" data-s="waarde" data-d="-1" aria-label="Lager">&minus;</button><input class="dc-num" data-dc="wIn" type="text" inputmode="numeric" autocomplete="off" aria-label="Waarde van je pand in euro"><button type="button" data-s="waarde" data-d="1" aria-label="Hoger">+</button></div></div>
 <input type="range" data-dc="waarde" min="150000" max="10000000" step="25000" value="1300000" aria-label="Waarde van je pand">
-<p class="dc-hint">Nog geen taxatie? Gebruik de koopsom of een eigen inschatting.</p></div>
-<div class="dc-sl"><div class="dc-slh"><span class="dc-lbl">Gewenst leenbedrag</span><div class="dc-stp"><button type="button" data-s="bedrag" data-d="-1" aria-label="Lager">&minus;</button><span class="dc-val" data-dc="bOut"></span><button type="button" data-s="bedrag" data-d="1" aria-label="Hoger">+</button></div></div>
+<p class="dc-hint">Schuif of typ het bedrag. Nog geen taxatie? Gebruik de koopsom of een eigen inschatting.</p></div>
+<div class="dc-sl"><div class="dc-slh"><span class="dc-lbl">Gewenst leenbedrag</span><div class="dc-stp"><button type="button" data-s="bedrag" data-d="-1" aria-label="Lager">&minus;</button><input class="dc-num" data-dc="bIn" type="text" inputmode="numeric" autocomplete="off" aria-label="Gewenst leenbedrag in euro"><button type="button" data-s="bedrag" data-d="1" aria-label="Hoger">+</button></div></div>
 <input type="range" data-dc="bedrag" min="100000" max="5000000" step="25000" value="850000" aria-label="Gewenst leenbedrag">
 <div class="dc-scale"><span data-dc="minL">&euro; 100.000</span><span data-dc="maxL">max. &euro; 5.000.000</span></div>
 <p class="dc-hint" data-dc="bHint"></p></div>
-<div class="dc-nav" style="justify-content:flex-end"><button type="button" class="dc-btn" data-go="2">Volgende &rarr;</button></div>
+<p class="dc-ko" data-dc="limitErr" hidden></p>
+<div class="dc-nav" style="justify-content:flex-end"><button type="button" class="dc-btn" data-dc="toStep2">Volgende &rarr;</button></div>
 </section>
 
 <!-- STEP 2 -->
 <section data-step="2" hidden>
 <div class="dc-sl"><div class="dc-slh"><span class="dc-lbl">Gewenste looptijd</span><span class="dc-val" data-dc="lOut"></span></div>
-<input type="range" data-dc="looptijd" min="0" max="8" step="1" value="6" aria-label="Gewenste looptijd">
+<input type="range" data-dc="looptijd" min="0" max="6" step="1" value="6" aria-label="Gewenste looptijd">
 <p class="dc-note" data-dc="lHint" aria-live="polite"></p></div>
 <div class="dc-calc">
 <div class="r"><span>Aflossingsvrij</span><b data-dc="cVrij"></b></div>
@@ -218,9 +222,8 @@
 <button type="button" class="dc-opt col" data-v="combi" data-i="split">Combinatie</button>
 </div>
 <span class="dc-lbl">Je leent als</span>
-<div class="dc-grid sm three" data-g="aanvrager">
-<button type="button" class="dc-opt col" data-v="bv" data-i="building">BV of NV</button>
-<button type="button" class="dc-opt col" data-v="ez" data-i="badge">Eenmanszaak of vof</button>
+<div class="dc-grid sm" data-g="aanvrager">
+<button type="button" class="dc-opt col" data-v="onderneming" data-i="building">Onderneming</button>
 <button type="button" class="dc-opt col" data-v="prive" data-i="user">Priv&eacute; (box 3)</button>
 </div>
 <p class="dc-ko" data-dc="koConsument" hidden></p>
@@ -229,7 +232,7 @@
 <div class="dc-grid sm" data-g="box3"><button type="button" class="dc-opt" data-v="ja" style="justify-content:center">Ja</button><button type="button" class="dc-opt" data-v="nee" style="justify-content:center">Nee</button></div>
 </div>
 <span class="dc-lbl" style="margin-bottom:2px">Welke stukken heb je al? Tik aan.</span>
-<p class="dc-hint" style="margin:0 0 10px">Je uploadt hier niets. Je levert de stukken later aan bij een accountmanager.</p>
+<p class="dc-hint" style="margin:0 0 10px">Je uploadt hier niets. Na het indienen van je aanvraag stuur je ze naar <span data-dc="cName1">Rients</span>.</p>
 <div class="dc-chips" data-dc="docs"></div>
 <div class="dc-nav"><button type="button" class="dc-btn ghost back" data-go="1" aria-label="Terug">&larr;<span> Terug</span></button><button type="button" class="dc-btn" data-go="3">Volgende &rarr;</button></div>
 </section>
@@ -249,16 +252,16 @@
 <button type="button" class="dc-opt col da" data-v="opstal" data-i="ban">Recht van opstal</button>
 </div>
 <p class="dc-ko" data-dc="koOpstal" hidden></p>
-<span class="dc-lbl">Bijzonderheden? Tik aan wat van toepassing is.</span>
-<div class="dc-chips" data-dc="bijz"></div>
-<span class="dc-lbl">Heeft een bank je aanvraag al afgewezen?</span>
-<div class="dc-grid sm three" data-g="bank">
-<button type="button" class="dc-opt" data-v="nee" style="justify-content:center">Nee</button>
-<button type="button" class="dc-opt" data-v="ja" style="justify-content:center">Ja</button>
-<button type="button" class="dc-opt" data-v="lopend" style="justify-content:center;text-align:center">Loopt nog</button>
+<label class="dc-lbl" for="dc-bz">Bijzonderheden (optioneel)</label>
+<textarea class="dc-in" id="dc-bz" data-dc="bijzTxt" placeholder="Bijvoorbeeld: &quot;Ik ben eerder failliet gegaan&quot; of &quot;Ik ben een starter&quot;" style="margin-bottom:20px"></textarea>
+<span class="dc-lbl">Wanneer moet het rond zijn?<span class="dc-req" aria-hidden="true">*</span></span>
+<div class="dc-grid" data-g="urg">
+<button type="button" class="dc-opt" data-v="2_weken" style="justify-content:center;text-align:center">Binnen 2 weken</button>
+<button type="button" class="dc-opt" data-v="1_maand" style="justify-content:center;text-align:center">Binnen 1 maand</button>
+<button type="button" class="dc-opt" data-v="3_maanden" style="justify-content:center;text-align:center">Binnen 3 maanden</button>
+<button type="button" class="dc-opt" data-v="orienterend" style="justify-content:center;text-align:center">Ori&euml;nterend</button>
 </div>
-<div class="dc-sl"><div class="dc-slh"><span class="dc-lbl">Wanneer moet het rond zijn?</span><span class="dc-val" style="font-size:16px" data-dc="uOut"></span></div>
-<input type="range" data-dc="urg" min="0" max="3" step="1" value="1" aria-label="Urgentie"></div>
+<p class="dc-err" data-dc="urgErr" style="margin:-12px 0 16px"></p>
 <div class="dc-nav"><button type="button" class="dc-btn ghost back" data-go="2" aria-label="Terug">&larr;<span> Terug</span></button><button type="button" class="dc-btn" data-dc="toResult">Bekijk uitkomst &rarr;</button></div>
 </section>
 
@@ -266,36 +269,6 @@
 <section data-step="4" hidden>
 <div class="dc-out" data-dc="oBox"><span data-dc="oIcon"></span><div><p class="t" data-dc="oTitle"></p><p data-dc="oText"></p></div></div>
 <div data-dc="koBox" hidden><button type="button" class="dc-btn ghost" data-go="3">&larr; Terug naar de check</button></div>
-
-<div data-dc="gate">
-<span class="dc-lbl">&#128274; In je volledige rapport</span>
-<div class="dc-tiles">
-<div class="dc-tile"><p class="k">Max. financiering</p><p class="v dc-mask">&euro; &bull;&bull;&bull;&bull;&bull;&bull;</p></div>
-<div class="dc-tile"><p class="k">Maandlast indicatie</p><p class="v dc-mask">&euro; &bull;&bull;&bull;&bull;</p></div>
-<div class="dc-tile"><p class="k">Aflossing per jaar</p><p class="v dc-mask">&euro; &bull;&bull;&bull;&bull;&bull;</p></div>
-<div class="dc-tile"><p class="k">What-if taxatie</p><p class="v dc-mask">&bull;&bull; %</p></div>
-</div>
-<div class="dc-box peach" data-dc-slot="report">
-<!-- Fallback form. Place a native Webflow form with data-dc-form="report" on the page to use that one instead. -->
-<form data-dc-form="report" novalidate>
-<div class="dc-f2">
-<div><label class="dc-lbl" for="dc-fn">Voornaam<span class="dc-req" aria-hidden="true">*</span></label><input class="dc-in" id="dc-fn" name="firstname" type="text" placeholder="Sanne" autocomplete="given-name" required></div>
-<div><label class="dc-lbl" for="dc-ln">Achternaam<span class="dc-req" aria-hidden="true">*</span></label><input class="dc-in" id="dc-ln" name="lastname" type="text" placeholder="de Vries" autocomplete="family-name" required></div>
-</div>
-<div class="dc-f2">
-<div><label class="dc-lbl" for="dc-em">E-mailadres<span class="dc-req" aria-hidden="true">*</span></label><input class="dc-in" id="dc-em" name="email" type="email" placeholder="sanne@bedrijf.nl" autocomplete="email" inputmode="email" required></div>
-<div><label class="dc-lbl" for="dc-tel">Telefoonnummer (optioneel)</label><input class="dc-in" id="dc-tel" name="phone" type="tel" placeholder="06 12345678" autocomplete="tel" inputmode="tel"></div>
-</div>
-<div style="margin-bottom:16px"><label class="dc-lbl" for="dc-co">Bedrijfsnaam (optioneel)</label><input class="dc-in" id="dc-co" name="company" type="text" placeholder="De Vries Vastgoed BV" autocomplete="organization"></div>
-<input class="dc-hp" type="text" name="dc_website" tabindex="-1" autocomplete="off" aria-hidden="true">
-<label class="dc-cbx"><input type="checkbox" name="marketing_consent" value="true"> Ik ontvang graag kennis en updates van Briqwise voor ondernemers.</label>
-<p class="dc-err" data-dc-err></p>
-<button type="submit" class="dc-btn full" style="margin-top:10px">Stuur mijn rapport &rarr;</button>
-<p class="dc-small" style="text-align:center">Direct in je inbox, met de lijst van stukken die je nodig hebt. We gebruiken je gegevens volgens onze <a href="/privacyverklaring" style="color:inherit">privacyverklaring</a>.</p>
-</form>
-</div>
-<button type="button" class="dc-btn ghost" data-go="1">Gegevens aanpassen</button>
-</div>
 
 <div data-dc="detail" hidden>
 <div class="dc-box">
@@ -308,61 +281,51 @@
 <p class="dc-hint" style="margin-top:10px" data-dc="cMeta"></p>
 </div>
 <div class="dc-tiles">
-<div class="dc-tile"><p class="k">Max. financiering</p><p class="v" data-dc="dMax"></p></div>
-<div class="dc-tile"><p class="k">Extra eigen inbreng</p><p class="v" data-dc="dGap"></p></div>
 <div class="dc-tile"><p class="k">Indicatieve rente</p><p class="v" data-dc="dRente"></p></div>
 <div class="dc-tile"><p class="k">Maandlast jaar 1</p><p class="v" data-dc="dMnd"></p></div>
 <div class="dc-tile"><p class="k">Aflossing per jaar</p><p class="v" data-dc="dAfl"></p></div>
-<div class="dc-tile"><p class="k">Borgstelling</p><p class="v" data-dc="dBorg"></p></div>
 <div class="dc-tile"><p class="k">Financieringsfee</p><p class="v" data-dc="dFee"></p></div>
-<div class="dc-tile"><p class="k">Beheer per jaar</p><p class="v" data-dc="dBeh"></p></div>
-</div>
-<div class="dc-box peach" data-dc="optsBox" hidden>
-<h3>Zo kan het wel</h3>
-<ul class="dc-list" data-dc="dOpts"></ul>
-</div>
-<div class="dc-box">
-<h3>What-if: wat als de taxatie anders uitvalt?</h3>
-<div class="dc-slh"><span class="dc-hint" style="margin:0">Taxatie t.o.v. opgave</span><span class="dc-val" data-dc="wiOut"></span></div>
-<input type="range" data-dc="wi" min="-20" max="20" step="1" value="0" aria-label="Taxatie afwijking">
-<p style="font-size:14px;margin:4px 0 0" data-dc="wiRes"></p>
-</div>
-<div class="dc-box">
-<h3>Stukken die je nog nodig hebt</h3>
-<ul class="dc-list" style="color:#b54708" data-dc="dMiss"></ul>
-<p class="dc-hint" data-dc="dNote"></p>
 </div>
 
-<div data-dc="caseCta" style="display:flex;flex-direction:column;gap:10px">
-<button type="button" class="dc-btn full" data-dc="openCase">Aanvraag indienen bij Briqwise &rarr;</button>
-<a class="dc-btn dc-line full" data-dc="meetLink" href="#" target="_blank" rel="noopener">Plan een call met een accountmanager</a>
-</div>
-
-<div class="dc-box peach" data-dc="caseWrap" hidden style="margin-top:20px">
+<div class="dc-box peach" data-dc="caseWrap">
 <h3>Aanvraag indienen</h3>
-<p class="dc-hint" style="margin:-4px 0 14px">Een accountmanager neemt binnen &eacute;&eacute;n werkdag contact met je op en vraagt de ontbrekende stukken op.</p>
+<p class="dc-hint" style="margin:-4px 0 14px">Na het indienen stuur je je stukken naar <span data-dc="cName2">Rients</span>. Dan maakt hij een indicatief voorstel (term sheet) voor je.</p>
 <div data-dc-slot="case">
 <form data-dc-form="case" novalidate>
+<div class="dc-f2">
+<div><label class="dc-lbl" for="dc-fn">Voornaam<span class="dc-req" aria-hidden="true">*</span></label><input class="dc-in" id="dc-fn" name="firstname" type="text" placeholder="Sanne" autocomplete="given-name" required></div>
+<div><label class="dc-lbl" for="dc-ln">Achternaam<span class="dc-req" aria-hidden="true">*</span></label><input class="dc-in" id="dc-ln" name="lastname" type="text" placeholder="de Vries" autocomplete="family-name" required></div>
+</div>
+<div class="dc-f2">
+<div><label class="dc-lbl" for="dc-em">E-mailadres<span class="dc-req" aria-hidden="true">*</span></label><input class="dc-in" id="dc-em" name="email" type="email" placeholder="sanne@bedrijf.nl" autocomplete="email" inputmode="email" required></div>
+<div><label class="dc-lbl" for="dc-ph">Telefoonnummer<span class="dc-req" aria-hidden="true">*</span></label><input class="dc-in" id="dc-ph" name="phone" type="tel" placeholder="06 12345678" autocomplete="tel" inputmode="tel" required></div>
+</div>
+<div style="margin-bottom:16px"><label class="dc-lbl" for="dc-co">Bedrijfsnaam (optioneel)</label><input class="dc-in" id="dc-co" name="company" type="text" placeholder="De Vries Vastgoed BV" autocomplete="organization"></div>
 <label class="dc-lbl" for="dc-adr">Adres van je pand<span class="dc-req" aria-hidden="true">*</span></label>
 <input class="dc-in" id="dc-adr" name="address" type="text" placeholder="Straatnaam en huisnummer" autocomplete="off" required>
 <div class="dc-f2" style="margin-top:14px">
 <div><label class="dc-lbl" for="dc-pc">Postcode<span class="dc-req" aria-hidden="true">*</span></label><input class="dc-in" id="dc-pc" name="postcode_vastgoed" type="text" placeholder="1234 AB" required></div>
 <div><label class="dc-lbl" for="dc-pl">Plaats</label><input class="dc-in" id="dc-pl" name="plaatsnaam_vastgoed" type="text" placeholder="Utrecht"></div>
 </div>
-<p class="dc-hint" style="margin:0 0 16px" data-dc="phKnown" hidden>We bellen je op <b data-dc="phVal"></b>. <a href="#" data-dc="phEdit" style="color:var(--or)">Ander nummer?</a></p>
-<div style="margin-bottom:16px" data-dc="phWrap"><label class="dc-lbl" for="dc-ph">Jouw telefoonnummer<span class="dc-req" aria-hidden="true">*</span></label><input class="dc-in" id="dc-ph" name="phone" type="tel" placeholder="06 12345678" autocomplete="tel" inputmode="tel" required></div>
 <label class="dc-lbl" for="dc-nt">Toelichting (optioneel)</label>
-<textarea class="dc-in" id="dc-nt" name="dc_notes" placeholder="Bijvoorbeeld: de koopakte moet voor 1 december passeren."></textarea>
+<textarea class="dc-in" id="dc-nt" name="dc_notes" placeholder="Bijvoorbeeld: de koopakte moet voor 1 maart passeren."></textarea>
 <input type="hidden" name="straatnaam_vastgoed"><input type="hidden" name="huisnummer_vastgoed"><input type="hidden" name="huisnummer_toevoeging_los">
 <input class="dc-hp" type="text" name="dc_website" tabindex="-1" autocomplete="off" aria-hidden="true">
+<label class="dc-cbx"><input type="checkbox" name="marketing_consent" value="true"> Ik ontvang graag kennis en updates van Briqwise voor ondernemers.</label>
 <p class="dc-err" data-dc-err></p>
 <button type="submit" class="dc-btn full" style="margin-top:10px">Aanvraag indienen &rarr;</button>
+<p class="dc-small" style="text-align:center">We gebruiken je gegevens volgens onze <a href="/privacyverklaring" style="color:inherit">privacyverklaring</a>.</p>
 </form>
 </div>
 </div>
+<a class="dc-btn dc-line full" data-dc="meetLink" href="#" target="_blank" rel="noopener"><span>Liever eerst bellen? Plan een call met <span data-dc="cName3">Rients</span></span></a>
+
 <div class="dc-box green" data-dc="caseDone" hidden style="margin-top:20px">
 <h3>Aanvraag ontvangen</h3>
-<p style="margin:0;font-size:14px">Een accountmanager neemt binnen &eacute;&eacute;n werkdag contact met je op. Je ontvangt een bevestiging per e-mail met de documenten die we nog nodig hebben.</p>
+<p style="margin:0 0 10px;font-size:14px">Stuur nu je stukken naar <b data-dc="cName4">Rients</b>. Dan maakt hij een indicatief voorstel (term sheet) voor je. Je kunt ze ook meesturen als antwoord op de bevestigingsmail.</p>
+<ul class="dc-list" data-dc="dSend"></ul>
+<p class="dc-hint" data-dc="dNote"></p>
+<a class="dc-btn full" data-dc="mailDocs" href="#" style="margin-top:10px"><span>Mail je stukken naar <span data-dc="cMail">rients@briqwise.com</span></span></a>
 </div>
 <p class="dc-small">Indicatief, geen aanbod. Zekerheden: eerste hypotheek, verpanding huurpenningen en opstalpolis. Een financiering is pas zeker zodra een investeerder het acceptatieformulier heeft ondertekend.</p>
 </div>

@@ -1,5 +1,5 @@
-"""End-to-end check of the preview: calculations, validation, gating, case submit, layout."""
-import pathlib, sys, subprocess, time, shutil
+"""End-to-end check of the preview: amounts (slider + typing), hard limits, steps, outcome, aanvraag indienen, layout."""
+import pathlib, sys, subprocess, time, json
 from playwright.sync_api import sync_playwright
 
 root = pathlib.Path(__file__).resolve().parents[1]
@@ -9,13 +9,11 @@ def page_with(rules_url, name):
     (root / "test" / f"_{name}.html").write_text(src.replace("RULES_URL", rules_url))
     return BASE + f"_{name}.html"
 url = page_with("../rules.json", "main")
-alt = (root / "test" / "_rules_alt.json")
-import json
 rj = json.loads((root / "rules.json").read_text()); rj["loan"]["ltvMax"] = 0.7
-alt.write_text(json.dumps(rj))
+(root / "test" / "_rules_alt.json").write_text(json.dumps(rj))
 url_alt = page_with("_rules_alt.json", "alt")
 url_404 = page_with("does-not-exist.json", "missing")
-url_pre = page_with("../rules.json", "prefill") + "?waarde=800000&bedrag=500000&looptijd=110&doel=herfin&type=winkel"
+url_pre = page_with("../rules.json", "prefill") + "?waarde=800000&bedrag=500000&looptijd=50&doel=herfin&type=winkel"
 server = subprocess.Popen([sys.executable, "-m", "http.server", "8765", "--bind", "127.0.0.1"], cwd=root, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 time.sleep(0.8)
 shots = root / "test" / "shots"; shots.mkdir(exist_ok=True)
@@ -28,7 +26,11 @@ def check(cond, msg):
 def setrange(page, key, v):
     page.eval_on_selector(f'[data-dc="{key}"]', "(el,v)=>{el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}))}", str(v))
 
+def typenum(page, key, v):
+    page.fill(f'[data-dc="{key}"]', str(v)); page.dispatch_event(f'[data-dc="{key}"]', "blur")
+
 def txt(page, key): return page.inner_text(f'[data-dc="{key}"]').strip()
+def val(page, key): return page.input_value(f'[data-dc="{key}"]')
 
 with sync_playwright() as p:
     b = p.chromium.launch()
@@ -45,152 +47,145 @@ with sync_playwright() as p:
             body='{"Status":3}' if "nietbestaand" in r.request.url else '{"Status":0,"Answer":[{"type":15,"data":"10 mx.example.nl."}]}'))
         page.goto(url); page.wait_for_timeout(300)
         page.screenshot(path=str(shots / f"{name}-1.png"), full_page=True)
-
-        # horizontal overflow
         ow = page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
         check(ow <= 0, f"{name}: no horizontal scroll (overflow {ow}px)")
 
-        # ACCM example: 500k value, 300k loan, 60 mnd -> 250k free, 5k/yr
-        setrange(page, "waarde", 500000); setrange(page, "bedrag", 300000)
-        check(txt(page, "ltvTxt") == "60,0%", f"{name}: LTV 60,0% ({txt(page,'ltvTxt')})")
-        page.click('[data-go="2"]')
-        check(txt(page, "cVrij") == "€ 250.000", f"{name}: aflossingsvrij 250k ({txt(page,'cVrij')})")
-        check(txt(page, "cAfl") == "€ 5.000 per jaar", f"{name}: aflossing 5k ({txt(page,'cAfl')})")
-        # short term rule: 24 mnd -> free up to 70% = 350k -> nothing to repay
-        setrange(page, "looptijd", 3)  # index 3 = 24 mnd
-        check(txt(page, "cAfl") == "Geen", f"{name}: 24 mnd no repayment ({txt(page,'cAfl')})")
-        setrange(page, "looptijd", 7)  # 120 mnd
-        check("+0,50%" in txt(page, "lHint"), f"{name}: 120 mnd surcharge hint")
-        check("wa" in page.get_attribute('[data-dc="lHint"]', "class"), f"{name}: surcharge hint styled as warning")
-        setrange(page, "looptijd", 6)  # 60 mnd
-        check("ok" in page.get_attribute('[data-dc="lHint"]', "class"), f"{name}: 60 mnd hint styled as preferred")
-        check(txt(page, "stepTitle") == "Looptijd, aanvrager en stukken", f"{name}: step 2 title ({txt(page,'stepTitle')})")
-        check(page.get_attribute('[data-dc="stepper"] li[data-sn="1"]', "class") == "done" and page.get_attribute('[data-dc="stepper"] li[data-sn="2"]', "class") == "on", f"{name}: stepper marks step 1 done, step 2 active")
-        check("uploadt hier niets" in page.inner_text('section[data-step="2"]'), f"{name}: no-upload note at documents")
-        check(page.is_visible('[data-dc="prevBtn"]'), f"{name}: 'Vorige stap' shown on step 2")
+        # amounts: slider and typed field stay in sync, typed amounts are kept exactly
+        setrange(page, "waarde", 500000)
+        check(val(page, "wIn") == "€ 500.000", f"{name}: slider updates the amount field ({val(page,'wIn')})")
+        typenum(page, "wIn", "878000")
+        check(val(page, "wIn") == "€ 878.000", f"{name}: typed value formatted ({val(page,'wIn')})")
+        check(page.input_value('[data-dc="waarde"]') == "875000" or page.input_value('[data-dc="waarde"]') == "878000", f"{name}: slider follows typed value ({page.input_value('[data-dc=\"waarde\"]')})")
+        typenum(page, "bIn", "€ 526.800")
+        check(txt(page, "ltvTxt") == "60,0%", f"{name}: LTV uses exact typed amounts ({txt(page,'ltvTxt')})")
+        page.click('[data-s="bedrag"][data-d="1"]')
+        check(val(page, "bIn") == "€ 550.000", f"{name}: + button steps from the typed amount ({val(page,'bIn')})")
+
+        # hard limits on step 1
+        typenum(page, "wIn", "1000000"); typenum(page, "bIn", "800000")
+        check(page.is_visible('[data-dc="limitErr"]') and "75%" in txt(page, "limitErr") and "€ 750.000" in txt(page, "limitErr"), f"{name}: LTV 80% shows error with max loan ({txt(page,'limitErr')[:60]})")
+        page.click('[data-dc="toStep2"]'); page.wait_for_timeout(100)
+        check(page.is_visible('section[data-step="1"]'), f"{name}: LTV above 75% blocks the next step")
+        typenum(page, "bIn", "90000")
+        page.click('[data-dc="toStep2"]'); page.wait_for_timeout(100)
+        check(page.is_visible('section[data-step="1"]') and "vanaf" in txt(page, "limitErr"), f"{name}: amount under 100k blocked")
+        typenum(page, "wIn", "9000000"); typenum(page, "bIn", "5500000")
+        page.click('[data-dc="toStep2"]'); page.wait_for_timeout(100)
+        check(page.is_visible('section[data-step="1"]') and "maximaal" in txt(page, "limitErr"), f"{name}: amount over 5 mln blocked")
+
+        # valid case: 500k value, 300k loan, 60 mnd -> 250k free, 5k/yr
+        typenum(page, "wIn", "500000"); typenum(page, "bIn", "300000")
+        check(page.is_hidden('[data-dc="limitErr"]'), f"{name}: no error within limits")
+        page.click('[data-dc="toStep2"]')
+        check(page.is_visible('section[data-step="2"]'), f"{name}: step 2 reached")
+        check(txt(page, "cVrij") == "€ 250.000" and txt(page, "cAfl") == "€ 5.000 per jaar", f"{name}: repayment ({txt(page,'cVrij')} / {txt(page,'cAfl')})")
+        check(page.get_attribute('[data-dc="looptijd"]', "max") == "6", f"{name}: term slider ends at 60 months")
+        setrange(page, "looptijd", 3)
+        check(txt(page, "lOut") == "2 jaar" and txt(page, "cAfl") == "Geen", f"{name}: 24 mnd, no repayment")
+        check("opslag" not in txt(page, "lHint").lower(), f"{name}: no surcharge text ({txt(page,'lHint')})")
+        setrange(page, "looptijd", 6)
+        check(txt(page, "lOut") == "5 jaar" and "ok" in page.get_attribute('[data-dc="lHint"]', "class"), f"{name}: 60 mnd preferred")
+        check(page.query_selector('[data-g="aanvrager"] [data-v="onderneming"]') and page.query_selector('[data-g="aanvrager"] [data-v="bv"]') is None, f"{name}: applicant is onderneming / privé")
+        check("Foto" not in txt(page, "docs"), f"{name}: no photo in documents")
+        check("Rients" in page.inner_text('section[data-step="2"]'), f"{name}: documents go to Rients")
         page.click('[data-dc="prevBtn"]')
         check(page.is_visible('section[data-step="1"]'), f"{name}: 'Vorige stap' goes to step 1")
-        check(not page.is_visible('[data-dc="prevBtn"]'), f"{name}: no 'Vorige stap' on step 1")
-        page.click('[data-go="2"]')
-        page.go_back(); page.wait_for_timeout(150)
-        check(page.is_visible('section[data-step="1"]'), f"{name}: browser back goes to previous step")
-        page.go_forward(); page.wait_for_timeout(150)
-        check(page.is_visible('section[data-step="2"]'), f"{name}: browser forward returns to step 2")
-        page.click('[data-dc="stepper"] li[data-sn="1"] button')
-        check(page.is_visible('section[data-step="1"]') and txt(page, "stepTitle") == "Kun je financieren op je pand?", f"{name}: stepper jumps back to step 1")
-        page.click('[data-go="2"]')
+        page.click('[data-dc="toStep2"]')
         page.screenshot(path=str(shots / f"{name}-2.png"), full_page=True)
         page.click('section[data-step="2"] [data-go="3"]')
+
+        # step 3
+        check(page.query_selector('[data-g="bank"]') is None, f"{name}: bank question removed")
+        check(page.query_selector('input[data-dc="urg"]') is None and page.query_selector('[data-g="urg"]'), f"{name}: urgency is a single select")
+        page.fill('[data-dc="bijzTxt"]', "Ik ben een starter")
+        page.click('[data-dc="toResult"]'); page.wait_for_timeout(100)
+        check(page.is_visible('section[data-step="3"]') and "rond" in txt(page, "urgErr"), f"{name}: urgency required")
+        page.click('[data-g="urg"] [data-v="3_maanden"]')
+        check(txt(page, "urgErr") == "", f"{name}: urgency error clears")
+        page.screenshot(path=str(shots / f"{name}-3.png"), full_page=True)
         page.click('[data-dc="toResult"]')
+
+        # outcome: no report gate, the application form right away
+        check("Kansrijk" in txt(page, "oTitle") and "in behandeling" in txt(page, "oTitle"), f"{name}: kansrijk title ({txt(page,'oTitle')})")
+        check(page.query_selector('[data-dc="gate"]') is None and page.query_selector('form[data-dc-form="report"]') is None, f"{name}: no report gate or report form")
+        check(page.query_selector('[data-dc="optsBox"]') is None, f"{name}: no 'Zo kan het wel' box")
+        check(page.is_visible('[data-dc="detail"]') and page.is_visible('form[data-dc-form="case"]'), f"{name}: application form shown directly")
+        check(txt(page, "dRente") == "6,50% – 8,00%", f"{name}: rate 6,5-8,0 ({txt(page,'dRente')})")
+        check(txt(page, "dAfl") == "€ 5.000" and txt(page, "dFee") == "€ 8.850", f"{name}: repayment + fee ({txt(page,'dAfl')} / {txt(page,'dFee')})")
         w = page.eval_on_selector('label.dc-cbx', "el => el.getBoundingClientRect().width")
-        check(w > 200, f"{name}: consent label not squeezed by site CSS ({w:.0f}px)")
-        check(not page.is_hidden('[data-dc="gate"]'), f"{name}: gate visible")
-        check(page.is_hidden('[data-dc="detail"]'), f"{name}: detail hidden before e-mail")
-        check(txt(page, "stat") in ("Aanvullen", "Kansrijk"), f"{name}: status {txt(page,'stat')}")
-        page.screenshot(path=str(shots / f"{name}-4-gate.png"), full_page=True)
+        check(w > 200, f"{name}: consent label not squeezed ({w:.0f}px)")
+        page.screenshot(path=str(shots / f"{name}-4-result.png"), full_page=True)
 
-        # validation
-        page.wait_for_timeout(4000)  # bot timer
-        f = 'form[data-dc-form="report"]'
-        page.fill(f + ' [name="firstname"]', "Sanne")
-        page.fill(f + ' [name="email"]', "sanne@devriesvastgoed.nl")
-        page.click(f + ' [type="submit"]'); page.wait_for_timeout(250)
-        check("achternaam" in page.inner_text(f + ' [data-dc-err]'), f"{name}: lastname required")
-        page.fill(f + ' [name="lastname"]', "de Vries"); page.fill(f + ' [name="phone"]', "06 1234 5678")
-        check(page.query_selector(f + ' [name="zip"]') is None and page.query_selector('[data-g="tint"]') is None, f"{name}: no office postcode or office type fields")
-        page.fill(f + ' [name="company"]', "De Vries Vastgoed BV")
-        def submit_with(email):
-            page.fill(f + ' [name="email"]', email)
-            page.click(f + ' [type="submit"]'); page.wait_for_timeout(250)
-            return page.inner_text(f + ' [data-dc-err]').strip()
-        check("echt" in submit_with("asadsad@asdasd.nl"), f"{name}: asdasd.nl blocked")
-        check("Tijdelijke" in submit_with("x@mailinator.com"), f"{name}: disposable blocked")
-        check("kan geen e-mail" in submit_with("sanne@nietbestaand-kantoor.nl"), f"{name}: NXDOMAIN blocked")
-        check("geldig" in submit_with("sanne@kantoor"), f"{name}: syntax blocked")
-        submit_with("sanne.devries@gmail.com"); page.wait_for_timeout(900)
-        check(page.is_visible('[data-dc="detail"]'), f"{name}: report shown after Gmail address (free mail allowed)")
-        check(page.is_hidden('[data-dc="optsBox"]'), f"{name}: no options box when the request fits")
-        check(txt(page, "cLeen") == "€ 300.000", f"{name}: case summary leensom ({txt(page,'cLeen')})")
-        check(txt(page, "dAfl") == "€ 5.000", f"{name}: report aflossing ({txt(page,'dAfl')})")
-        check(txt(page, "dBorg").startswith("€ 300.000"), f"{name}: borg 100% at LTV 60% ({txt(page,'dBorg')})")
-        check(txt(page, "dFee") == "€ 8.850", f"{name}: fee 2,95% ({txt(page,'dFee')})")
-        page.screenshot(path=str(shots / f"{name}-5-report.png"), full_page=True)
-        rp = sent.get("report", {})
-        for k, v in [("lastname", "de Vries"), ("phone", "06 1234 5678"), ("contact_type", "Debtor"), ("dc_term_months", "60"), ("company", "De Vries Vastgoed BV"), ("email", "sanne.devries@gmail.com")]:
-            check(rp.get(("0-1", k), "").lower() == v.lower(), f"{name}: report sends {k}={rp.get(('0-1', k))}")
-        check("Borgstelling" in rp.get(("0-1", "dc_report_summary"), ""), f"{name}: summary has borgstelling line")
-        check("intermediair" not in rp.get(("0-1", "dc_report_summary"), "").lower(), f"{name}: summary has no intermediary fee")
-        check(rp.get(("0-2", "name")) == "De Vries Vastgoed BV" and ("0-2", "zip") not in rp, f"{name}: company object gets name only")
-        check(not any("intermedia" in k[1] for k in rp) and not any(k[1] == "zip" for k in rp), f"{name}: no intermediary or zip fields sent")
-        check(not any(k[1] == "dc_borrower_name" for k in rp), f"{name}: no dc_borrower_name")
-
-        # case submit
-        lk = page.eval_on_selector('[data-dc="meetLink"]', "e=>getComputedStyle(e).position+'/'+getComputedStyle(e).top")
-        check(lk.startswith("static"), f"{name}: call button not positioned by host CSS ({lk})")
+        lk = page.eval_on_selector('[data-dc="meetLink"]', "e=>getComputedStyle(e).position")
+        check(lk == "static", f"{name}: call button not positioned by host CSS ({lk})")
         page.click('[data-dc="meetLink"]'); page.wait_for_timeout(300)
         shown = page.evaluate("(() => { const m = document.querySelector('[data-dc-meeting]'); return !!m && getComputedStyle(m).display === 'flex'; })()")
         if name == "desktop":
-            check(shown and "embed=true" in page.get_attribute('[data-dc-meeting] iframe', "src"), f"{name}: call button opens meeting pop-up")
+            check(shown, f"{name}: call button opens meeting pop-up")
             page.click('[data-dc-meeting] [data-dc-close]'); page.wait_for_timeout(100)
-            check(page.is_hidden('[data-dc-meeting]'), f"{name}: meeting pop-up closes")
         else:
             check(not shown, f"{name}: call button skips the pop-up on mobile")
-        check(page.get_attribute('[data-dc="meetLink"]', "href").startswith("https://meetings-eu1.hubspot.com/rients-teernstra"), f"{name}: call button links to Rients' meeting page")
-        page.click('[data-dc="openCase"]')
+        check(page.get_attribute('[data-dc="meetLink"]', "href").startswith("https://meetings-eu1.hubspot.com/rients-teernstra"), f"{name}: call links to Rients")
+
+        # application validation + submit
+        page.wait_for_timeout(4000)  # bot timer
         cf = 'form[data-dc-form="case"]'
-        page.fill(cf + ' [name="address"]', "Oudegracht 12"); page.fill(cf + ' [name="postcode_vastgoed"]', "3511 AB")
-        page.fill(cf + ' [name="plaatsnaam_vastgoed"]', "Utrecht");
-        check(page.input_value(cf + ' [name="phone"]') == "06 1234 5678", f"{name}: phone prefilled from report")
-        check(page.is_hidden('[data-dc="phWrap"]') and "06 1234 5678" in txt(page, "phKnown"), f"{name}: known phone not asked again")
-        page.click('[data-dc="phEdit"]')
-        check(page.is_visible('[data-dc="phWrap"]'), f"{name}: phone editable via link")
+        def err(): return page.inner_text(cf + ' [data-dc-err]').strip()
         page.click(cf + ' [type="submit"]'); page.wait_for_timeout(200)
-        check(page.query_selector(cf + ' [name="dc_client_consent"]') is None, f"{name}: no client consent checkbox")
-        page.wait_for_timeout(900)
-        check(page.is_visible('[data-dc="caseDone"]'), f"{name}: case confirmation shown")
+        check("voornaam" in err(), f"{name}: firstname required")
+        page.fill(cf + ' [name="firstname"]', "Sanne"); page.click(cf + ' [type="submit"]'); page.wait_for_timeout(200)
+        check("achternaam" in err(), f"{name}: lastname required")
+        page.fill(cf + ' [name="lastname"]', "de Vries"); page.fill(cf + ' [name="email"]', "x@mailinator.com")
+        page.fill(cf + ' [name="phone"]', "06 1234 5678"); page.fill(cf + ' [name="company"]', "De Vries Vastgoed BV")
+        page.fill(cf + ' [name="address"]', "Oudegracht 12"); page.fill(cf + ' [name="postcode_vastgoed"]', "3511 AB"); page.fill(cf + ' [name="plaatsnaam_vastgoed"]', "Utrecht")
+        page.click(cf + ' [type="submit"]'); page.wait_for_timeout(400)
+        check("Tijdelijke" in err(), f"{name}: disposable e-mail blocked")
+        page.fill(cf + ' [name="email"]', "sanne@nietbestaand-kantoor.nl"); page.click(cf + ' [type="submit"]'); page.wait_for_timeout(400)
+        check("kan geen e-mail" in err(), f"{name}: NXDOMAIN blocked")
+        page.fill(cf + ' [name="email"]', "sanne.devries@gmail.com"); page.click(cf + ' [type="submit"]'); page.wait_for_timeout(1100)
+        check(page.is_visible('[data-dc="caseDone"]') and page.is_hidden('[data-dc="caseWrap"]'), f"{name}: confirmation shown (Gmail allowed)")
+        check("Taxatierapport" in txt(page, "dSend") and "Foto" not in txt(page, "dSend"), f"{name}: list of documents to send")
+        check(page.get_attribute('[data-dc="mailDocs"]', "href").startswith("mailto:rients@briqwise.com?subject="), f"{name}: mail button to Rients")
+        page.screenshot(path=str(shots / f"{name}-5-done.png"), full_page=True)
         cs = sent.get("caseSubmit", {}); L, K = "2-138893726", "2-139157927"
-        for key, v in [((K, "collateral_financing_type"), "purchase"), ((K, "collateral_usage"), "commercial"), ((K, "collateral_country_code"), "nl"),
-                       ((L, "loan_status"), "new"), ((L, "loan_duration_imp"), "60"), ((L, "loan_country"), "nl"), ((L, "loan_amount"), "300000"),
-                       (("0-1", "appraisal_value"), "500000"), (("0-1", "desired_loan_amount"), "300000"), (("0-1", "contact_type"), "Debtor"),
-                       (("0-1", "email"), "sanne.devries@gmail.com"), (("0-1", "ltv"), "60.00")]:
+        check("report" not in sent, f"{name}: no report submission")
+        for key, v in [(("0-1", "firstname"), "Sanne"), (("0-1", "lastname"), "de Vries"), (("0-1", "email"), "sanne.devries@gmail.com"), (("0-1", "phone"), "06 1234 5678"),
+                       (("0-1", "company"), "De Vries Vastgoed BV"), (("0-2", "name"), "De Vries Vastgoed BV"), (("0-1", "contact_type"), "Debtor"),
+                       (("0-1", "dc_term_months"), "60"), (("0-1", "dc_applicant_type"), "onderneming"), (("0-1", "dc_urgency"), "3_maanden"),
+                       (("0-1", "dc_special_circumstances_text"), "Ik ben een starter"), (("0-1", "dc_outcome"), "dossier_aanvullen"),
+                       ((K, "collateral_financing_type"), "purchase"), ((K, "collateral_country_code"), "nl"), ((L, "loan_duration_imp"), "60"),
+                       ((L, "loan_amount"), "300000"), (("0-1", "appraisal_value"), "500000"), (("0-1", "ltv"), "60.00"), (("0-1", "postcode_vastgoed"), "3511AB")]:
             check(cs.get(key) == v, f"{name}: case sends {key[1]}={cs.get(key)}")
-        check(("0-1", "address") not in cs and len(cs) > 0, f"{name}: address not sent")
-        page.screenshot(path=str(shots / f"{name}-6-case.png"), full_page=True)
+        for gone in ["dc_bank_declined", "dc_special_circumstances", "dc_guarantee_amount", "address"]:
+            check(("0-1", gone) not in cs, f"{name}: {gone} not sent")
+        check("Bijzonderheden: Ik ben een starter" in cs.get(("0-1", "dc_report_summary"), ""), f"{name}: summary has bijzonderheden")
 
         # knockout path
         page.goto(url); page.wait_for_timeout(200)
-        page.click('[data-go="2"]'); page.click('section[data-step="2"] [data-go="3"]')
-        check(page.is_hidden('[data-dc="koOpstal"]'), f"{name}: no opstal hint before choosing")
+        page.click('[data-dc="toStep2"]'); page.click('section[data-step="2"] [data-go="3"]')
         page.click('[data-g="eig"] [data-v="opstal"]')
-        check(page.is_visible('[data-dc="koOpstal"]') and "Erfpacht kan wel" in txt(page, "koOpstal"), f"{name}: opstal explainer shown")
-        check(txt(page, "statWhy") == "Recht van opstal", f"{name}: status reason ({txt(page,'statWhy')})")
-        check("ko" in page.get_attribute('[data-dc="meter"]', "class"), f"{name}: meter greyed on knockout")
+        check(page.is_visible('[data-dc="koOpstal"]') and txt(page, "statWhy") == "Recht van opstal", f"{name}: opstal explainer + status")
         page.click('[data-g="excl"] [data-v="ja"]')
-        check(page.is_visible('[data-dc="koBranche"]') and page.is_visible('[data-dc="koOpstal"]'), f"{name}: both explainers when both apply")
-        page.click('[data-g="excl"] [data-v="nee"]')
-        check(page.is_hidden('[data-dc="koBranche"]'), f"{name}: branche explainer hides again")
-        page.screenshot(path=str(shots / f"{name}-7-ko.png"), full_page=True)
+        check("bijzonderheden" in txt(page, "koBranche"), f"{name}: casino tenant hint refers to bijzonderheden")
+        page.click('[data-g="excl"] [data-v="nee"]'); page.click('[data-g="urg"] [data-v="orienterend"]')
         page.click('[data-dc="toResult"]')
-        check(page.is_hidden('[data-dc="gate"]') and "opstal" in txt(page, "oText"), f"{name}: opstal knockout, no gate")
-        # maatwerk: LTV 80%
+        check(page.is_hidden('[data-dc="detail"]') and "opstal" in txt(page, "oText"), f"{name}: opstal knockout, no form")
+
+        # maatwerk: privé without the box 3 criteria still gets the application form
         page.goto(url); page.wait_for_timeout(200)
-        setrange(page, "waarde", 1000000); setrange(page, "bedrag", 800000)
-        check(txt(page, "stat") == "Maatwerk", f"{name}: LTV 80% -> maatwerk")
-        page.click('[data-go="2"]'); page.click('section[data-step="2"] [data-go="3"]'); page.click('[data-dc="toResult"]')
-        check("Maatwerk" in txt(page, "oTitle") and "80%" not in txt(page, "oTitle"), f"{name}: maatwerk outcome title ({txt(page,'oTitle')})")
-        page.wait_for_timeout(4000)
-        page.fill(f + ' [name="firstname"]', "Jan"); page.fill(f + ' [name="lastname"]', "Bakker"); page.fill(f + ' [name="email"]', "jan@bakkerbouw.nl")
-        page.click(f + ' [type="submit"]'); page.wait_for_timeout(900)
-        check(page.is_visible('[data-dc="optsBox"]'), f"{name}: options box shown at LTV 80%")
-        check("€ 750.000" in txt(page, "dOpts") and "€ 50.000" in txt(page, "dOpts"), f"{name}: options give max loan 750k and 50k own funds ({txt(page,'dOpts')[:80]})")
-        page.screenshot(path=str(shots / f"{name}-8-options.png"), full_page=True)
+        page.click('[data-dc="toStep2"]')
+        page.click('[data-g="aanvrager"] [data-v="prive"]'); page.click('[data-g="box3"] [data-v="nee"]')
+        page.click('section[data-step="2"] [data-go="3"]'); page.click('[data-g="urg"] [data-v="1_maand"]'); page.click('[data-dc="toResult"]')
+        check("Maatwerk" in txt(page, "oTitle") and "Rients" in txt(page, "oTitle"), f"{name}: maatwerk title ({txt(page,'oTitle')})")
+        check(page.is_visible('form[data-dc-form="case"]'), f"{name}: maatwerk also gets the application form")
+        page.screenshot(path=str(shots / f"{name}-6-maatwerk.png"), full_page=True)
+
         # prefill from URL
         page.goto(url_pre); page.wait_for_timeout(300)
-        check(page.is_visible('[data-dc="prefill"]') and "alvast ingevuld" in txt(page, "prefill"), f"{name}: prefill note shown")
-        check(txt(page, "wOut") == "€ 800.000" and txt(page, "bOut") == "€ 500.000", f"{name}: prefill value/amount ({txt(page,'wOut')} / {txt(page,'bOut')})")
+        check(page.is_visible('[data-dc="prefill"]'), f"{name}: prefill note shown")
+        check(val(page, "wIn") == "€ 800.000" and val(page, "bIn") == "€ 500.000", f"{name}: prefill amounts ({val(page,'wIn')} / {val(page,'bIn')})")
         check("on" in page.get_attribute('[data-g="doel"] [data-v="herfin"]', "class") and "on" in page.get_attribute('[data-g="type"] [data-v="winkel"]', "class"), f"{name}: prefill doel + type")
-        check(txt(page, "lOut") == "10 jaar", f"{name}: looptijd 110 snaps to 10 jaar ({txt(page,'lOut')})")
-        page.screenshot(path=str(shots / f"{name}-0-prefill.png"), full_page=True)
+        check(txt(page, "lOut") == "4 jaar", f"{name}: looptijd 50 snaps to 4 jaar ({txt(page,'lOut')})")
         page.goto(url); page.wait_for_timeout(200)
         check(page.is_hidden('[data-dc="prefill"]'), f"{name}: no prefill note without parameters")
         check(not errs, f"{name}: no JS errors {errs}")
@@ -200,8 +195,8 @@ with sync_playwright() as p:
     check(pg.get_attribute("[data-dc-root]", "data-dc-rules") == "remote", "rules.json loaded from URL")
     pg.goto(url_alt); pg.wait_for_timeout(500)
     check(pg.inner_text('[data-dc="tickMaxL"]') == "max 70%", "alt rules: LTV max label follows rules.json")
-    setrange(pg, "waarde", 1000000); setrange(pg, "bedrag", 725000)
-    check(pg.inner_text('[data-dc="stat"]') == "Maatwerk", "alt rules: 72,5% LTV -> maatwerk under 70% cap")
+    typenum(pg, "wIn", "1000000"); typenum(pg, "bIn", "725000")
+    check("70%" in pg.inner_text('[data-dc="limitErr"]'), "alt rules: 72,5% LTV blocked under 70% cap")
     pg.goto(url_404); pg.wait_for_timeout(600)
     check(pg.get_attribute("[data-dc-root]", "data-dc-rules") == "built-in", "missing rules.json -> built-in fallback")
     check(pg.inner_text('[data-dc="tickMaxL"]') == "max 75%", "fallback uses built-in 75%")

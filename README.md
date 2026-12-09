@@ -16,12 +16,19 @@ test/             Playwright end-to-end test + Webflow-like fixture
 | --- | --- | --- |
 | Copy | "je klant", "case", "dossier" | "je pand", "aanvraag", "stukken" |
 | Contact Type sent | `Intermediair` | `Debtor` |
-| Report form | name, business e-mail, office name + postcode, type of office | name, e-mail, phone (optional), company name (optional) |
+| End of the check | report by e-mail, then optionally submit the case | no report: the application form right away (name, e-mail, phone, company name optional, property address). Documents go to Rients by e-mail (reply to the confirmation or the mail button) |
 | Free-mail addresses (Gmail, Hotmail, Ziggo) | blocked | allowed. Disposable, junk and non-existent domains stay blocked |
 | Intermediairsregeling | shown live and in the report | removed |
+| Amounts | sliders | slider plus a typed amount field (exact amounts like € 878.000) |
+| Term | up to 240 months with rate surcharges | up to 60 months, no surcharges |
+| Applicant | BV/NV, eenmanszaak/vof, privé (box 3) | onderneming, privé (box 3) |
+| Bijzonderheden | 8 chips that make the case maatwerk | free text, passed to Rients, does not change the outcome |
+| Bank declined? | asked | not asked |
+| Urgency | slider | single select (required) |
 | Company object | office, with postcode for owner routing | the borrower's business, only when a name is given |
 | Submit request | client consent checkbox required | no consent checkbox (they share their own data) |
-| Request outside the rules (LTV > 75%, amount) | "bespreek met je accountmanager" | "Zo kan het wel" box: max. loan, extra own funds, revaluation, extra collateral (to discuss) |
+| Request outside the rules (LTV > 75%, amount below € 100.000 or above € 5 mln) | maatwerk | blocked on step 1 with an error message |
+| Maatwerk (privé without the box 3 criteria) | report + accountmanager | same application form; Rients contacts them |
 | URL prefill | no | yes, see below |
 | dataLayer event | `dossier_check` | `financieringscheck` |
 
@@ -36,7 +43,7 @@ Embed element where the tool should appear:
 Page settings → Custom code → Before `</body>`:
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/steffzuid/briqwise-dossier-check-debtors@1.0.0/dist/financieringscheck.min.js"
+<script src="https://cdn.jsdelivr.net/gh/steffzuid/briqwise-dossier-check-debtors@1.1.0/dist/financieringscheck.min.js"
         data-rules="https://cdn.jsdelivr.net/gh/steffzuid/briqwise-dossier-check-debtors@main/rules.json"
         data-cookieconsent="ignore" defer></script>
 ```
@@ -52,20 +59,20 @@ Page settings → Custom code → Before `</body>`:
 Links from e-mails (for example the reactivation flow for rejected debtor leads) can fill in what Briqwise already knows. The tool then shows "We hebben je gegevens van eerder alvast ingevuld. Klopt het nog?".
 
 ```
-/lenen/financieringscheck?waarde=800000&bedrag=500000&looptijd=120&doel=herfin&type=winkel
+/lenen/financieringscheck/start?waarde=800000&bedrag=500000&looptijd=60&doel=herfin&type=winkel
 ```
 
 | Parameter | Value |
 | --- | --- |
 | `waarde` | property value in euros |
-| `bedrag` | loan amount in euros (clamped to `loan.min`–`loan.max`) |
+| `bedrag` | loan amount in euros (out-of-range amounts are shown with the step 1 error) |
 | `looptijd` | term in months, snaps to the nearest option in `loan.termOptionsMonths` |
 | `doel` | `aankoop`, `herfin`, `verbouw`, `project`, `bedrijf` |
 | `type` | `bedrijfsruimte`, `combi`, `woning`, `winkel`, `recreatie`, `grond` |
 
 In a HubSpot e-mail, build the link with personalization tokens, e.g. `?waarde={{ contact.appraisal_value }}&bedrag={{ contact.desired_loan_amount }}`. Empty or invalid values are ignored. The values end up in the page URL (analytics, browser history); keep that in mind before adding more personal fields.
 
-The `generate_lead` and `view` dataLayer events carry `dc_prefilled: 1` when the tool was prefilled, so reactivation traffic can be separated in GA4.
+The `generate_lead` (on submitting the application) and `view` dataLayer events carry `dc_prefilled: 1` when the tool was prefilled, so reactivation traffic can be separated in GA4.
 
 ## Changing rules (no developer needed)
 
@@ -75,17 +82,17 @@ The `generate_lead` and `view` dataLayer events carry `dc_prefilled: 1` when the
 
 | Key | Meaning |
 | --- | --- |
-| `hubspot.forms.report` / `caseSubmit` | Form GUIDs of "Financieringscheck \| Rapport" (`d9338ba5-…`) and "\| Aanvraag indienen" (`1829b129-…`). While a GUID contains `REPLACE`, nothing is sent (dry run). |
+| `hubspot.forms.caseSubmit` | Form GUID of "Financieringscheck \| Aanvraag indienen" (`1829b129-…`). While it contains `REPLACE`, nothing is sent (dry run). `forms.report` is no longer used since 1.1.0. |
 | `hubspot.loanDurationUnit` | `months` or `years`: unit of `loan_duration_imp` on the Loan. |
-| `ui.gateOutcome` | `true` hides the outcome behind the e-mail form as well. |
 | `ui.meetingModalMinWidth` | From this screen width (768px) "Plan een call" opens the meeting page in the tool's own pop-up; below it, it opens the page itself. |
 | `ui.meetingUrl`, `ui.phone` | "Plan een call" link and phone number in error messages. |
+| `ui.contactName`, `ui.contactEmail` | Who the documents go to (first name in the copy, e-mail in the mail button). |
 | `email.blockFreeMail` | `false` for ondernemers. Set to `true` to require a business address. |
 | `email.mxCheck`, `email.extraBlockedDomains` | Domain check and extra blocked domains. |
 | `loan.termOptionsMonths` | The terms the slider offers, in months. Keep in sync with the `dc_term_months` dropdown in HubSpot. |
 | `loan.*` | Min/max amount, LTV cap (0.75), LTV above which the rate goes up (0.70), sweetspot bands. |
 | `repayment.*` | Interest-only up to 50% LTV, the rest linear over 10 years; up to 24 months interest-only up to 70% LTV. |
-| `costs.*`, `guarantee.*`, `rate.*` | Fees, guarantee (15% at LTV ≤ 50%), rate band and term surcharges. Same values as the broker tool. |
+| `costs.*`, `rate.*` | Fees and the indicative rate band (6,5–8,0% since 9 Dec 2026, per Guus; it fluctuates, so update it here). `rate.termSurcharges` is empty. |
 
 ## HubSpot setup (once)
 
@@ -110,6 +117,8 @@ Both tools write the same `dc_*` properties. Filter on `contact_type` (or the fo
 | E-mail DEB-FC-02-AANVRAAG-ONTVANGEN-NL (from Rients) | content id `517781752023` |
 | Workflow "Financieringscheck \| Rapport → Rients + e-mail" | `5388617957` |
 | Workflow "Financieringscheck \| Aanvraag ingediend → Rients + e-mail" | `5388617958` |
+
+Since 1.1.0 the tool only submits the Aanvraag form; the Rapport form, DEB-FC-01 and workflow 5388617957 are no longer used (switch the workflow off once 1.1.0 is live).
 
 Both workflows: form submission (re-enrolment on) → wait 1 minute → no owner? set owner Rients Teernstra → send the e-mail. Contacts that already have an owner keep it; the e-mail always comes from Rients (fixed sender, signature and meeting link, no owner tokens). Publish both e-mails before switching the workflows on.
 

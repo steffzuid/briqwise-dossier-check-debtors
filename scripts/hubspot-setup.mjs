@@ -28,7 +28,7 @@ const PROPS = [
   num('dc_loan_amount', 'Leensom', true), num('dc_property_value', 'Waarde onderpand', true),
   sel('dc_term_months', 'Looptijd (maanden)', opt([3, 6, 12, 24, 36, 48, 60, 120, 240].map(m => [String(m), m < 12 ? `${m} maanden` : `${m} maanden (${m / 12} jaar)`]))), num('dc_ltv', 'LTV (%)'),
   sel('dc_usage', 'Gebruik', opt([['verhuur', 'Verhuurd'], ['eigen', 'Eigen gebruik'], ['combi', 'Combinatie']])),
-  sel('dc_applicant_type', 'Aanvrager', opt([['bv', 'BV of NV'], ['ez', 'Eenmanszaak of vof'], ['prive', 'Privé (box 3)']])),
+  sel('dc_applicant_type', 'Aanvrager', opt([['bv', 'BV of NV'], ['ez', 'Eenmanszaak of vof'], ['onderneming', 'Onderneming'], ['prive', 'Privé (box 3)']])),
   sel('dc_box3_criteria', 'Box 3-criteria', opt([['ja', 'Ja'], ['nee', 'Nee'], ['onbekend', 'Onbekend'], ['nvt', 'N.v.t.']])),
   sel('dc_ownership', 'Eigendom', opt([['vol', 'Volle eigendom'], ['erfpacht', 'Erfpacht']])),
   sel('dc_bank_declined', 'Afgewezen door bank', opt([['nee', 'Nee'], ['ja', 'Ja'], ['lopend', 'Loopt nog']])),
@@ -44,6 +44,7 @@ const PROPS = [
   area('dc_report_summary', 'Rapport samenvatting'),
   bool('dc_case_submitted', 'Case ingediend'),
   area('dc_notes', 'Toelichting'),
+  area('dc_special_circumstances_text', 'Bijzonderheden (toelichting)'),
   { name: 'dc_last_check_at', label: 'Laatste dossier-check', type: 'date', fieldType: 'date' }
 ];
 const NEW_TYPE_OPTION = { value: 'Agrarisch / grond', label: 'Agrarisch / grond' };
@@ -59,10 +60,10 @@ const FORMS = {
     hidden: COMMON, objects: [['0-2', ['name']]]
   },
   caseSubmit: {
-    visible: ['email', 'phone', 'dc_notes'],
+    visible: ['firstname', 'lastname', 'email', 'phone', 'company', 'marketing_consent', 'dc_notes', 'dc_special_circumstances_text'],
     required: ['email', 'phone'],
     hidden: ['dc_case_submitted', 'appraisal_value', 'desired_loan_amount', 'ltv', 'straatnaam_vastgoed', 'huisnummer_vastgoed', 'huisnummer_toevoeging_los', 'postcode_vastgoed', 'plaatsnaam_vastgoed', ...COMMON],
-    objects: [[LOAN, ['loan_amount', 'loan_duration_imp', 'loan_status', 'bi_loans_id', 'loan_country']], [COLLATERAL, ['collateral_address_full', 'collateral_street', 'collateral_house_number', 'collateral_house_number_addition', 'collateral_postal_code', 'collateral_city', 'collateral_country_code', 'collateral_appraisal_value', 'collateral_financing_type', 'collateral_usage']]]
+    objects: [['0-2', ['name']], [LOAN, ['loan_amount', 'loan_duration_imp', 'loan_status', 'bi_loans_id', 'loan_country']], [COLLATERAL, ['collateral_address_full', 'collateral_street', 'collateral_house_number', 'collateral_house_number_addition', 'collateral_postal_code', 'collateral_city', 'collateral_country_code', 'collateral_appraisal_value', 'collateral_financing_type', 'collateral_usage']]]
   }
 };
 

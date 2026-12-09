@@ -1,6 +1,6 @@
 {
   "name": "briqwise-dossier-check-debtors",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Briqwise financieringscheck for ondernemers (Webflow + HubSpot), debtor version of the dossier-check",
   "scripts": {
     "build": "node build.mjs",
