@@ -1,4 +1,4 @@
-/*! Briqwise financieringscheck v1.1.2 | debtor version of the dossier-check: logic, e-mail validation and HubSpot Forms API connector | rules: rules.json */
+/*! Briqwise financieringscheck v1.1.3 | debtor version of the dossier-check: logic, e-mail validation and HubSpot Forms API connector | rules: rules.json */
 (function () {
   'use strict';
 
@@ -118,7 +118,7 @@
   /* the exact amounts: typed values are kept as-is, the sliders show them clamped to their range */
   var VAL = { waarde: 0, bedrag: 0 };
   var done = { kvk: true, ib: true };
-  var startedAt = Date.now();
+  var startedAt = Date.now(), booted = false;
   var lastResult = null;
   var URG = { '2_weken': 'Binnen 2 weken', '1_maand': 'Binnen 1 maand', '3_maanden': 'Binnen 3 maanden', orienterend: 'Oriënterend' };
   var LBL = {
@@ -256,6 +256,7 @@
     /* the limit message replaces the hint on the same line and the button greys out, so nothing shifts */
     var lm = limitMsg(r), le = $('limitErr'); le.hidden = !lm; le.textContent = lm; $('bHint').hidden = !!lm;
     var nb = $('toStep2'); nb.disabled = !!lm; nb.classList.toggle('dc-off', !!lm);
+    trackLimit(VAL.waarde && VAL.bedrag ? (r.b < R.min ? 'amount_low' : r.b > R.max ? 'amount_high' : r.l > R.ltvMax ? 'ltv_high' : '') : '', r);
     $('bIn').classList.toggle('bad', !!lm && !!VAL.bedrag && (r.b < R.min || r.b > R.max || r.l > R.ltvMax));
     var bar = $('ltvBar'); bar.style.width = Math.min(r.l * 100, 100) + '%';
     bar.style.background = r.l <= R.ltvRateUp ? '#067647' : r.l <= R.ltvMax ? '#f79009' : '#c01048';
@@ -280,10 +281,17 @@
     return r;
   }
   ['waarde', 'bedrag', 'looptijd'].forEach(function (k) { $(k).addEventListener('input', upd); });
-  $('toStep2').addEventListener('click', function () {
-    var m = limitMsg(calc()); if (m) { track('limit_block', { dc_error: m }); return $(VAL.waarde ? 'bIn' : 'wIn').focus(); }
-    go(2);
-  });
+  $('toStep2').addEventListener('click', function () { if (!limitMsg(calc())) go(2); });
+  /* measured once per reason per page view, and only when the block stays for 1.5 s (not while someone is still typing or sliding) */
+  var sentOnce = {}, limitTimer = null;
+  function once(action, reason, extra) {
+    if (sentOnce[action + reason]) return; sentOnce[action + reason] = 1;
+    var e = { dc_reason: reason }; for (var k in (extra || {})) e[k] = extra[k]; track(action, e);
+  }
+  function trackLimit(reason, r) {
+    clearTimeout(limitTimer); if (!reason) return;
+    limitTimer = setTimeout(function () { once('limit_block', reason, { dc_ltv: Math.round(r.l * 1000) / 10, dc_amount: r.b }); }, 1500);
+  }
 
   /* ================= navigation ================= */
   var steps = $$('section[data-step]');
@@ -337,6 +345,7 @@
   function koBlock(msgK, btnK, k) {
     var m = $(msgK), b = $(btnK); m.hidden = !k; m.textContent = k ? KO_NAV[k] : '';
     b.disabled = !!k; b.classList.toggle('dc-off', !!k);
+    if (k && booted) once('knockout', k);
   }
   var KO_SHORT = { branche: 'Uitgesloten sector', opstal: 'Recht van opstal', consument: 'Consumentenfinanciering' };
   var KO = {
@@ -501,6 +510,7 @@
   /* the blur check only clears its own message, never another field's error */
   if (em) em.addEventListener('blur', function () { if (!em.value) return; validateEmail(em.value).then(function (m) { em.classList.toggle('bad', !!m); if (m) setErr('caseSubmit', m); else if (em.dataset.err) setErr('caseSubmit', ''); em.dataset.err = m ? '1' : ''; }); });
   if (em) em.addEventListener('input', function () { em.classList.remove('bad'); setErr('caseSubmit', ''); });
+  if (forms.caseSubmit) forms.caseSubmit.addEventListener('focusin', function () { once('form_start', 'case', { dc_outcome: lastResult ? lastResult.o : '' }); });
   var adr = forms.caseSubmit && forms.caseSubmit.querySelector('[name="address"]');
   if (adr) adr.addEventListener('focus', loadPlaces);
 
@@ -634,6 +644,7 @@
   renderDocs(); upd(); go(1);
   steps[0].hidden = false;
   track('view', PRE_ON ? { dc_prefilled: 1 } : {});
+  booted = true;
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();

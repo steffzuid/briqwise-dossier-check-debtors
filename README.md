@@ -43,7 +43,7 @@ Embed element where the tool should appear:
 Page settings → Custom code → Before `</body>`:
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/steffzuid/briqwise-dossier-check-debtors@1.1.2/dist/financieringscheck.min.js"
+<script src="https://cdn.jsdelivr.net/gh/steffzuid/briqwise-dossier-check-debtors@1.1.3/dist/financieringscheck.min.js"
         data-rules="https://cdn.jsdelivr.net/gh/steffzuid/briqwise-dossier-check-debtors@main/rules.json"
         data-cookieconsent="ignore" defer></script>
 ```
@@ -73,6 +73,22 @@ Links from e-mails (for example the reactivation flow for rejected debtor leads)
 In a HubSpot e-mail, build the link with personalization tokens, e.g. `?waarde={{ contact.appraisal_value }}&bedrag={{ contact.desired_loan_amount }}`. Empty or invalid values are ignored. The values end up in the page URL (analytics, browser history); keep that in mind before adding more personal fields.
 
 The `generate_lead` (on submitting the application) and `view` dataLayer events carry `dc_prefilled: 1` when the tool was prefilled, so reactivation traffic can be separated in GA4.
+
+## Measurement (dataLayer)
+
+Every event is pushed as `{ event: 'financieringscheck', dc_action: … }` plus the fields below.
+
+| `dc_action` | When | Extra fields |
+| --- | --- | --- |
+| `view` | Tool loaded | `dc_prefilled: 1` from an e-mail link |
+| `step` | Step 1-3 or the outcome shown | `dc_step` (1-4) |
+| `limit_block` | Step 1 blocked for 1.5 s (once per reason per page view) | `dc_reason`: `ltv_high`, `amount_low`, `amount_high`; `dc_ltv`, `dc_amount` |
+| `knockout` | A knock-out answer chosen (once per reason) | `dc_reason`: `branche`, `opstal`, `consument` |
+| `outcome` | "Bekijk uitkomst" | `dc_outcome`, `dc_ltv`, `dc_amount` |
+| `form_start` | First focus in the application form (once) | `dc_reason: case`, `dc_outcome` |
+| `form_error` | Validation message in the form | `dc_form`, `dc_error` |
+| `case_submit`, `generate_lead` | Application submitted | `dc_outcome`, `dc_amount`, `dc_prefilled` |
+| `meeting_click` | "Plan een call" | `dc_via` |
 
 ## Changing rules (no developer needed)
 
